@@ -3,45 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b1417" id="themeColorMeta">
+<meta name="theme-color" content="#171613" id="themeColorMeta">
 <title>Ternline — Security Intelligence Console</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
   :root, [data-theme="dark"] {
     color-scheme: dark;
-    --bg: #0b1417;
-    --rail: #0e1a1e;
-    --surface: #112126;
-    --surface-hover: #1a3036;
-    --well: #0e1c20;
-    --border: #2a4046;
-    --border-strong: #476369;
-    --ink: #eef6f2;
-    --ink-2: #afc1c2;
-    --ink-3: #93a9ae;
-    --accent: #9df2cc;
-    --accent-ink: #10271f;
-    --accent-soft: #19382f;
-    --chart: #163238;
+    --bg: #171613;
+    --rail: #1a1915;
+    --surface: #211f1a;
+    --surface-hover: #2e2a21;
+    --well: #1b1915;
+    --border: #433e34;
+    --border-strong: #6a6050;
+    --ink: #f4eee1;
+    --ink-2: #c8beab;
+    --ink-3: #b2a793;
+    --accent: #f1c36a;
+    --accent-ink: #261907;
+    --accent-soft: #3a2d18;
+    --chart: #282218;
     --crit: #ff9087;
     --crit-bg: rgba(242, 107, 94, 0.13);
     --high: #E5A54B;
     --high-bg: rgba(229, 165, 75, 0.13);
-    --med: #91c7f1;
-    --med-bg: rgba(105, 168, 232, 0.13);
-    --ok: #54B882;
-    --ok-bg: rgba(84, 184, 130, 0.13);
+    --med: #dfc4a4;
+    --med-bg: rgba(223, 196, 164, 0.12);
+    --ok: #afca93;
+    --ok-bg: rgba(175, 202, 147, 0.11);
     --row-hover: rgba(255, 255, 255, 0.032);
     --row-selected: rgba(226, 230, 235, 0.075);
-    --syn-key: #8AB4E8;
+    --syn-key: #dfc4a4;
     --syn-str: #7DC79D;
     --syn-num: #E5B567;
     --syn-bool: #D98982;
     --backdrop: rgba(8, 10, 13, 0.68);
     --shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
     --spec: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    --r-sm: 6px;
-    --r-md: 12px;
+    --r-sm: 4px;
+    --r-md: 6px;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --cell-py: 10px;
     --cell-px: 14px;
@@ -50,31 +50,31 @@
 
   [data-theme="light"] {
     color-scheme: light;
-    --bg: #edf4f2;
-    --rail: #e4eeeb;
-    --surface: #f9fcfa;
-    --surface-hover: #e9f1ee;
-    --well: #eaf2ef;
-    --border: #ccdcd7;
-    --border-strong: #8fa9a3;
-    --ink: #172d2c;
-    --ink-2: #3d5555;
-    --ink-3: #526b6c;
-    --accent: #17644e;
-    --accent-ink: #f5fff9;
-    --accent-soft: #dceee6;
-    --chart: #dceee7;
+    --bg: #ece8df;
+    --rail: #e9e3d7;
+    --surface: #f9f5ed;
+    --surface-hover: #f1eadc;
+    --well: #f3ede2;
+    --border: #d8ceba;
+    --border-strong: #a5957d;
+    --ink: #2b251b;
+    --ink-2: #554a3a;
+    --ink-3: #695d4d;
+    --accent: #805407;
+    --accent-ink: #fff9eb;
+    --accent-soft: #efe0bf;
+    --chart: #f2e8d5;
     --crit: #B93529;
     --crit-bg: rgba(185, 53, 41, 0.10);
     --high: #9E620B;
     --high-bg: rgba(158, 98, 11, 0.11);
-    --med: #1F5E9C;
-    --med-bg: rgba(31, 94, 156, 0.10);
+    --med: #73543b;
+    --med-bg: rgba(115, 84, 59, 0.10);
     --ok: #1E6E46;
     --ok-bg: rgba(30, 110, 70, 0.10);
     --row-hover: rgba(24, 27, 31, 0.032);
     --row-selected: rgba(24, 27, 31, 0.068);
-    --syn-key: #1F5E9C;
+    --syn-key: #73543b;
     --syn-str: #1E6E46;
     --syn-num: #9E620B;
     --syn-bool: #B93529;
@@ -248,7 +248,7 @@
     background: var(--well); border: 1px solid var(--border); color: var(--ink); font-size: 12.5px;
   }
   .textarea { height: auto; min-height: 82px; padding: 9px 10px; resize: vertical; width: 100%; }
-  .input:focus, .select:focus, .textarea:focus { border-color: var(--border-strong); background: var(--surface); outline: none; }
+  .input:focus, .select:focus, .textarea:focus { border-color: var(--border-strong); background-color: var(--surface); outline: none; }
 
   /* Workspace Container */
   .content {
@@ -570,6 +570,7 @@
   .live-table td:first-child { min-width: 140px; }
   .live-table tr:last-child td { border-bottom: 0; }
   .live-table tbody tr:hover, .live-table tbody tr:focus-within { background: var(--surface-hover); }
+  .table-meta { display: none; }
   .text-link { background: none; border: 0; padding: 0; color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
   .notice { padding: 14px 16px; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
   .problem { color: var(--crit); }
@@ -597,13 +598,13 @@
   .panel-head { padding: 14px 18px; }
   .panel-head h2 { font-size: 16px; }
   .overview-lead { gap: 0; grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr); }
-  .overview-lead .posture-hero { min-height: 164px; justify-content: center; padding: 22px; background: linear-gradient(118deg, var(--accent-soft), var(--surface)); }
-  .overview-lead .posture-title { font-size: clamp(1.55rem, 3vw, 2.4rem); line-height: 1.04; max-width: 24ch; }
-  .overview-lead .focus-card { padding: 22px; }
+  .overview-lead .posture-hero { min-height: 112px; justify-content: center; padding: 19px 22px; background: var(--chart); border-inline-start: 3px solid var(--accent); }
+  .overview-lead .posture-title { font-size: clamp(1.45rem, 2.5vw, 2rem); line-height: 1.08; max-width: 28ch; }
+  .overview-lead .focus-card { padding: 17px 22px; }
   .overview-lead .focus-card h2 { margin: 0 0 6px; font-size: 16px; }
   .overview-lead .focus-card p { margin: 0; }
   .overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .overview-metrics div { padding: 14px 18px; min-width: 0; }
+  .overview-metrics div { padding: 12px 18px; min-width: 0; }
   .overview-metrics div + div { border-left: 1px solid var(--border); }
   .overview-metrics dt { color: var(--ink-2); }
   .overview-metrics dd { margin: 2px 0 0; }
@@ -623,9 +624,49 @@
   .health-list dt { color: var(--ink-2); }
   .health-list dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
   .health-list .status-pill { font-size: 13px; white-space: normal; text-transform: none; }
-  .input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 2px solid var(--med); outline-offset: 1px; }
+  .nav-item[data-restricted]::after { content: ""; width: 12px; height: 14px; margin-inline-start: auto; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Crect x='2' y='6' width='8' height='6' rx='1' fill='none' stroke='black'/%3E%3Cpath d='M4 6V4a2 2 0 0 1 4 0v2' fill='none' stroke='black'/%3E%3C/svg%3E") center / contain no-repeat; opacity: .65; }
+  .app.collapsed .nav-item[data-restricted]::after { display: none; }
+  .btn, .icon-btn, .select, .input, .ws-select { min-height: 38px; min-width: 0; }
+  .icon-btn { width: 38px; flex: 0 0 38px; }
+  .btn { height: auto; line-height: 1.15; }
+  .btn-primary:hover:not(:disabled) { opacity: 1; background: var(--accent); color: var(--accent-ink); border-color: var(--ink); }
+  .btn-sm { min-height: 30px; font-size: 13px; }
+  .ws-select, .select { appearance: none; padding-right: 29px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23b9a589' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: right 9px center; background-repeat: no-repeat; background-size: 12px; }
+  .select:focus { background-color: var(--surface); }
+  .field { font-size: 13px; font-weight: 650; color: var(--ink-2); }
+  .field :is(input, select, textarea) { color: var(--ink); font-size: 14px; font-weight: 400; line-height: 1.4; }
+  .field .textarea { padding: 9px 11px; }
+  .input::placeholder, .textarea::placeholder { color: var(--ink-3); }
+  .input:focus-visible, .select:focus-visible, .textarea:focus-visible, .ws-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .criteria { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr)); align-items: end; gap: 10px 12px; padding: 14px 18px; }
+  .criteria .actions { align-items: stretch; flex-wrap: nowrap; grid-column: 1 / -1; }
+  .panel-head { gap: 8px 14px; }
+  .panel-head > .actions { justify-content: end; }
+  .record-section { padding: 13px 0; border-block-start: 1px solid var(--border); }
+  .record-section h3, .view-state h2 { margin: 0 0 6px; font-size: 16px; }
+  .record-section p, .view-state p { margin: 0; color: var(--ink-2); }
+  .view-state { display: grid; justify-items: start; gap: 8px; padding: 18px; border-inline-start: 2px solid var(--accent); background: var(--well); }
+  .view-state .actions { margin-top: 4px; }
+  .brief-workspace { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; }
+  .brief-workspace .stack { gap: 10px; }
+  .brief-workspace p, .brief-workspace ul { margin: 0; }
+  .brief-workspace ul { padding-inline-start: 18px; }
+  .investigation-launch { display: grid; gap: 12px; max-width: 640px; }
+  .investigation-launch > p { margin: 0; }
+  .investigation-launch form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+  .investigation-launch [data-error] { grid-column: 1 / -1; }
+  .data-code { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 12px; background: var(--well); border: 1px solid var(--border); }
+  .event-trace { margin: 0; padding-left: 17px; list-style: none; border-left: 1px solid var(--border-strong); }
+  .event-trace li { position: relative; padding: 8px 0 9px; display: grid; gap: 3px; }
+  .event-trace li::before { content: ""; position: absolute; inset: 14px auto auto -21px; width: 7px; height: 7px; border: 1px solid var(--accent); background: var(--well); }
+  .event-trace time, .event-trace .muted { font-size: 13px; }
+  details > summary { display: flex; align-items: center; gap: 7px; cursor: pointer; color: var(--ink-2); min-height: 30px; }
+  details > summary::before { content: "+"; color: var(--accent); font-weight: 700; }
+  details[open] > summary::before { content: "−"; }
+  .page-pad { scroll-margin-top: 84px; }
   @container workspace (max-width: 800px) {
     .overview-lead { grid-template-columns: 1fr; }
+    .brief-workspace { grid-template-columns: 1fr; }
   }
   @media (max-width: 760px) {
     .gate-nav, .gate-grid { width: calc(100% - 32px); }
@@ -650,6 +691,19 @@
     .overview-lead .posture-hero { min-height: 0; }
     .chart-box { padding: 12px; }
     .chart-svg text { font-size: 23px; }
+    .topbar .icon-btn { min-width: 35px; width: 35px; flex-basis: 35px; }
+    .topbar .btn { min-height: 35px; }
+    .panel-head { padding-inline: 14px; }
+    .panel-head > .actions { justify-content: start; }
+    .criteria { padding-inline: 14px; }
+    .investigation-launch form { grid-template-columns: minmax(0, 1fr); }
+    .table-priority .live-table :is(th, td) { padding: 10px 9px; }
+    .table-priority .live-table td:first-child { min-width: 112px; }
+    .table-priority .table-meta { display: block; margin-top: 4px; color: var(--ink-2); font-size: 13px; }
+    .table-priority .table-meta time { display: block; }
+    .table-priority :is(th, td):nth-child(n+4),
+    .table-events :is(th, td):nth-child(3) { display: none; }
+    .table-events :is(th, td):nth-child(4) { display: table-cell; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -722,9 +776,9 @@
         <span class="sb-hide">Threat Intel & IOCs</span>
         <span class="nav-count sb-hide" id="countIocs"></span>
       </button>
-      <button class="nav-item" data-view="deeptrack" title="Deep track path">
+      <button class="nav-item" data-view="deeptrack" title="Deep Track">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="5" cy="12" r="2.5"/><circle cx="12" cy="6" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.2 10.5L9.8 7.5M14.2 7.5L16.8 10.5"/></svg>
-        <span class="sb-hide">Deep track path</span>
+        <span class="sb-hide">Deep Track</span>
       </button>
       <button class="nav-item" data-view="mitre" title="MITRE ATT&CK">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
@@ -734,9 +788,9 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"/></svg>
         <span class="sb-hide">Service topology</span>
       </button>
-      <button class="nav-item" data-view="assets" title="Assets & sensors">
+      <button class="nav-item" data-view="assets" title="Applications">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><circle cx="7" cy="7" r="1"/><circle cx="7" cy="17" r="1"/></svg>
-        <span class="sb-hide">Assets & sensors</span>
+        <span class="sb-hide">Applications</span>
       </button>
 
       <div class="nav-group">Controls</div>
@@ -767,9 +821,9 @@
     </nav>
 
     <div class="sb-foot">
-      <button class="sensor-pill" data-goto="assets" title="Inspect sensor fleet">
-        <span class="dot dot-ok"></span>
-        <span class="sb-hide num">Applications</span>
+      <button class="sensor-pill" data-goto="integrations" title="Connect telemetry" aria-label="Connect telemetry">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+        <span class="sb-hide">Connect telemetry</span>
       </button>
       <div class="op-row">
         <button class="op-btn" id="opBtn" title="Operator profile & RBAC">
@@ -852,7 +906,14 @@
   const nav = new Map($$('[data-view]').map(el => [el.dataset.view, $('.sb-hide', el).textContent]));
   const narrow = matchMedia('(max-width: 820px)');
   const perms = () => new Set(profile?.permissions || []);
-  const can = permission => perms().has(permission) || perms().has('admin');
+  const can = permission => {
+    const allowed = perms();
+    return allowed.has(permission) || allowed.has('admin') || allowed.has('*');
+  };
+  const viewRequirements = {iocs:'threat_intel:read',mitre:'threat_intel:read',deeptrack:'investigations:read',
+    defense:'defense:actions:read',audit:'defense:actions:read'};
+  const missingViewPermission = name => viewRequirements[name] && !can(viewRequirements[name]) ? viewRequirements[name] : '';
+  let eventExport = null;
   const human = () => Boolean(profile?.is_human);
   const currentWorkspace = () => workspaces.find(w => w.id === profile?.tenant_id);
   const managesWorkspace = () => human() && ['owner', 'admin'].includes(currentWorkspace()?.role);
@@ -881,10 +942,11 @@
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (credential) headers.Authorization = `Bearer ${credential}`;
     let response;
+    const timeout = AbortSignal.timeout(method === 'GET' ? 18000 : 120000);
     try {
       response = await fetch(`${API}${path}`, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120000)]) : AbortSignal.timeout(120000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         cache: 'no-store', redirect: 'error',
       });
     } catch (err) {
@@ -906,6 +968,8 @@
   const empty = text => stmt(text || 'No records to display.');
   const panel = (title, body, actions = '') => `<section class="panel"><div class="panel-head"><h2>${esc(title)}</h2>${actions}</div>${body}</section>`;
   const button = (text, action, data = '', cls = '') => `<button type="button" class="btn ${cls}" data-action="${esc(action)}" data-value="${esc(data)}">${esc(text)}</button>`;
+  const actions = content => `<div class="actions">${content}</div>`;
+  const viewState = (title,text,controls = '') => `<div class="view-state"><h2>${esc(title)}</h2><p>${esc(text)}</p>${controls ? actions(controls) : ''}</div>`;
   const link = (text, kind, id) => `<button type="button" class="text-link" data-detail="${esc(kind)}" data-id="${esc(id)}">${esc(text || id)}</button>`;
   const pill = value => `<span class="status-pill sp-${['critical','failed','expired','revoked'].includes(value) ? 'crit' : ['high','open','proposed','degraded'].includes(value) ? 'high' : ['medium','investigating','pending_approval'].includes(value) ? 'med' : ['active','connected','operational','resolved','approved','live_ingesting','enabled'].includes(value) ? 'ok' : 'muted'}">${esc(label(value) || 'unknown')}</span>`;
   const field = (name, title, attrs = '', value = '') => `<label class="field">${esc(title)}<input class="input" name="${name}" ${attrs} value="${esc(value)}"></label>`;
@@ -918,8 +982,8 @@
   const form = (name, content, submit) => `<form class="stack" data-form="${name}">${content}<div class="actions"><button class="btn btn-primary">${esc(submit)}</button></div><div class="problem" role="alert" data-error hidden></div></form>`;
   const json = value => `<details><summary>Raw record</summary><pre class="data-json">${esc(JSON.stringify(value, null, 2))}</pre></details>`;
   const pairs = entries => `<dl class="detail-list">${entries.map(([key,value]) => `<dt>${esc(key)}</dt><dd>${esc(value ?? '—')}</dd>`).join('')}</dl>`;
-  const table = (heads, rows, message) => rows.length ? `<div class="scroll-table" role="region" aria-label="${esc(heads.join(', '))}" tabindex="0"><table class="live-table"><thead><tr>${heads.map(head => `<th scope="col">${esc(head)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : empty(message);
-  const pager = count => `<div class="toolbar"><button type="button" class="btn" data-action="page" data-value="previous" ${offset === 0 ? 'disabled' : ''}>Previous</button><span class="muted">${count ? `Records ${offset+1}–${offset+count}` : 'No records on this page'}</span>${count === pageSize ? button('Next','page','next') : ''}</div>`;
+  const table = (heads, rows, message, classes = '') => rows.length ? `<div class="scroll-table ${esc(classes)}" role="region" aria-label="${esc(heads.join(', '))}" tabindex="0"><table class="live-table"><thead><tr>${heads.map(head => `<th scope="col">${esc(head)}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : empty(message);
+  const pager = count => count || offset ? `<div class="toolbar"><button type="button" class="btn" data-action="page" data-value="previous" ${offset === 0 ? 'disabled' : ''}>Previous</button><span class="muted">${count ? `Records ${offset+1}–${offset+count}` : 'No records on this page'}</span>${count === pageSize ? button('Next','page','next') : ''}</div>` : '';
   const severity = ['', 'critical', 'high', 'medium', 'low'];
   const incidentStatuses = ['open', 'investigating', 'contained', 'resolved', 'false_positive'];
   const findingsStatuses = ['open','resolved','false_positive'];
@@ -937,7 +1001,7 @@
     html.dataset.theme = localStorage.getItem('ternline.theme') === 'light' ? 'light' : 'dark';
     html.dataset.density = localStorage.getItem('ternline.density') === 'compact' ? 'compact' : 'comfortable';
     $('#themeBtn').textContent = html.dataset.theme === 'dark' ? '☼' : '☾';
-    $('#themeColorMeta').content = html.dataset.theme === 'dark' ? '#0b1417' : '#edf4f2';
+    $('#themeColorMeta').content = html.dataset.theme === 'dark' ? '#171613' : '#ece8df';
   }
   function toggleTheme() {
     localStorage.setItem('ternline.theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
@@ -1011,6 +1075,7 @@
   }
   function signOut(message = '') {
     ++sessionSeq; ++viewSeq; ++detailSeq;
+    eventExport = null;
     stopPolling(); closeOverlay(false); mobile(false);
     sessionStorage.removeItem(sessionKey);
     token = ''; profile = null; workspaces = []; apps = []; appId = '';
@@ -1054,6 +1119,10 @@
     $('#opRoleLabel').textContent = label(human() ? currentWorkspace()?.role || profile.user?.role || 'Operator' : 'API key');
     $$('[data-view]').forEach(el => {
       const current = el.dataset.view === view;
+      const restricted = missingViewPermission(el.dataset.view);
+      el.toggleAttribute('data-restricted',Boolean(restricted));
+      if (restricted) el.setAttribute('aria-description',`Requires ${restricted}`);
+      else el.removeAttribute('aria-description');
       el.classList.toggle('active', current);
       if (current) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
     });
@@ -1083,7 +1152,7 @@
     if (view !== target) { view = target; filters = {}; offset = 0; reload = true; }
     chrome();
     if (reload || !$('#viewRoot').hasChildNodes()) loadView();
-    if (kind && id) loadDetail(kind, id);
+    if (kind && id && !missingViewPermission(view)) loadDetail(kind, id);
     else { ++detailSeq; closeOverlay(false); }
   }
   function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
@@ -1120,8 +1189,9 @@
     </svg><div class="actions chart-key"><span>Events</span><span class="key-severe">High / critical</span><small>${esc(report.interval_minutes)} min intervals</small></div>
     <details><summary>Timeline data</summary>${table(['Interval start','Events','High / critical'],series.map(p=>[esc(date(p.interval_start)),number(p.event_count),number(p.high_critical_count)]))}</details></div>`;
   }
-  const findingRows = rows => table(['Finding','Severity','Status','Detector','Created'],rows.map(f => [link(f.title,'finding',f.finding_id),pill(f.severity),pill(f.status),esc(f.detector_id),esc(date(f.created_at))]), 'No findings match.');
-  const eventRows = result => table(['Event type','Service','Application','Severity','Occurred','Trace'],result.map(e=>[link(e.event_type,'event',e.event_id),esc(e.service_id || '—'),esc(e.app_id || '—'),pill(e.severity),esc(date(e.timestamp)),e.trace_id ? button(e.trace_id,'trace',JSON.stringify([e.trace_id,e.app_id || '']),'btn-sm') : '—']),'No events match this scope and filter.');
+  const tableMeta = (line,timestamp) => `<span class="table-meta">${esc(line || '')}<time>${esc(date(timestamp))}</time></span>`;
+  const findingRows = rows => table(['Finding','Severity','Status','Detector','Created'],rows.map(f => [link(f.title,'finding',f.finding_id)+tableMeta(f.detector_id,f.created_at),pill(f.severity),pill(f.status),esc(f.detector_id),esc(date(f.created_at))]), 'No findings match.','table-priority');
+  const eventRows = result => table(['Event type','Service','Application','Severity','Occurred','Trace'],result.map(e=>[link(e.event_type,'event',e.event_id)+tableMeta(e.app_id,e.timestamp),esc(e.service_id || '—'),esc(e.app_id || '—'),pill(e.severity),esc(date(e.timestamp)),e.trace_id ? button(e.trace_id,'trace',JSON.stringify([e.trace_id,e.app_id || '']),'btn-sm') : '—']),'No events match this scope and filter.','table-priority table-events');
   async function overview() {
     const [o, t] = await Promise.allSettled([api('/ops/overview'),api(`/events/trends${qs({window_hours:range,interval_minutes:range===1?15:range===24?60:360})}`)]);
     if (o.status === 'rejected') throw o.reason;
@@ -1138,41 +1208,60 @@
       ${panel('Pipeline health',healthRows([['PostgreSQL',health.database_status,true],['Redis',health.redis_status,true],['Fast Track',health.fast_track_engine_status,true],['Investigator',d.investigations.provider_status,true],['Events in the last hour',number(health.recent_events_1h)],['Database latency',health.database_latency_ms == null ? 'Not available' : `${health.database_latency_ms} ms`]]))}</div>
       ${panel('Recent findings',d.recent_findings.length ? findingRows(d.recent_findings) : empty('No recent findings to display.'),button('View findings','go','incidents'))}`;
   }
-  async function events() {
+  async function events(seq) {
     const query = {...filters, app_id:appId,...pagination()};
     const result = await api(`/events${qs(query)}`);
-    return panel('Telemetry events',`<form class="toolbar" data-form="eventFilters">
+    if (seq === viewSeq) eventExport = {session:sessionSeq, entries:result};
+    const filtered = Boolean(appId || Object.values(filters).some(Boolean));
+    const results = result.length ? eventRows(result) : `<div class="panel-body">${filtered || offset ?
+      viewState('No matching events','Try a different application or clear the current filters above.') :
+      viewState('No telemetry received','Register an application and send an event before browsing telemetry.',button('Open integration setup','go','integrations'))}</div>`;
+    return panel('Telemetry events',`<form class="toolbar criteria" data-form="eventFilters">
       ${field('service_id','Service','placeholder="Exact service ID"',filters.service_id)}
       ${field('event_type','Event type','placeholder="Exact event type"',filters.event_type)}
       ${field('trace_id','Trace ID','placeholder="Exact trace ID"',filters.trace_id)}
       ${select('severity','Severity', [['','All severities'],...severity.slice(1)],filters.severity)}
-      <button class="btn btn-primary">Apply filters</button>${button('Clear filters','clear')}
-      </form>${eventRows(result)}${pager(result.length)}`,button('Historical search','historySearch'));
+      ${actions(`<button class="btn btn-primary">Apply filters</button>${button('Clear filters','clear')}`)}
+      </form>${results}${pager(result.length)}`,actions(button('Historical search','historySearch')+
+        (result.length ? button('Export page JSON','exportEvents') : '')));
   }
   async function incidents() {
     const tab = filters.tab === 'incidents' ? 'incidents' : 'findings';
     const rows = await api(`/${tab}${qs({...pagination(),severity:filters.severity,status:filters.status})}`);
-    return panel(tab === 'findings' ? 'Findings' : 'Incident queue',`<form class="toolbar" data-form="triageFilters">
+    return panel(tab === 'findings' ? 'Findings' : 'Incident queue',`<form class="toolbar criteria" data-form="triageFilters">
       ${select('tab','Record type',[['findings','Findings'],['incidents','Incidents']],tab)}
       ${select('severity','Severity', [['','All severities'],...severity.slice(1)],filters.severity)}
       ${select('status','Status',[['','All states'],...(tab === 'incidents' ? incidentStatuses : findingsStatuses)],filters.status)}
-      <button class="btn btn-primary">Apply filters</button>${button('Clear filters','clear')}</form>`+
+      ${actions(`<button class="btn btn-primary">Apply filters</button>${button('Clear filters','clear')}`)}</form>`+
       (tab === 'findings' ? findingRows(rows) : table(['Incident','Severity','Status','Findings','Updated'],rows.map(i=>[link(i.title,'incident',i.incident_id),pill(i.severity),pill(i.status),number(i.finding_count),esc(date(i.updated_at))]),'No incidents match.'))+pager(rows.length),
-      can('incidents:write') ? button('New incident','newIncident') : '');
+      can('incidents:write') ? actions(button('Group related findings','aggregateIncidents')+button('New incident','newIncident','','btn-primary')) : '');
   }
   async function iocs() {
     const rows = await api(`/threat-intelligence${qs({...pagination(),...filters})}`);
-    return panel('Indicator registry',`<form class="toolbar" data-form="iocFilters">
+    return panel('Indicator registry',`<form class="toolbar criteria" data-form="iocFilters">
       ${select('ioc_type','Indicator type',[['','All types'],...iocTypes],filters.ioc_type)}
       ${select('is_active','State',[['','All states'],['true','Active'],['false','Inactive']],filters.is_active)}
-      <button class="btn btn-primary">Apply filters</button>${button('Clear filters','clear')}</form>`+
+      ${actions(`<button class="btn btn-primary">Apply filters</button>${button('Clear filters','clear')}`)}</form>`+
       table(['Indicator','Type','Severity','State','Source','Expires'],rows.map(i=>[link(i.value,'ioc',i.ioc_id),esc(label(i.ioc_type)),pill(i.severity),pill(i.is_active?'active':'inactive'),esc(i.source),esc(date(i.expires_at))]),'No indicators match.')+pager(rows.length),
       `<div class="actions">${button('Match telemetry','iocMatch')}${can('threat_intel:write') ? button('Add indicator','newIoc') : ''}</div>`);
   }
   async function deeptrack() {
-    const rows = await api(`/investigations${qs(pagination())}`);
-    return panel('Investigation reports',stmt('Inspect saved investigations and the evidence cited by the configured provider.')+table(['Report','Finding','Verdict','Provider','Completed'],rows.map(d=>[link(d.investigation_id,'investigation',d.investigation_id),esc(d.finding_id),pill(d.verdict),esc(d.investigator_provider),esc(date(d.completed_at))]),'No saved investigations.')+
-      pager(rows.length));
+    const canRun = human() && can('investigations:write');
+    const [reports, findings] = await Promise.allSettled([
+      api(`/investigations${qs(pagination())}`),
+      canRun ? api('/findings?status=open&limit=50') : Promise.resolve([]),
+    ]);
+    const launch = !canRun ? viewState('Report access only','Your current workspace role can read saved reports. Ask an owner or administrator for investigation access.') :
+      findings.status === 'rejected' ? viewState('Could not load findings',errorText(findings.reason),button('Retry','refresh')) :
+        findings.value.length ? `<div class="investigation-launch"><p class="muted">Choose a recent open finding. Deep Track uses its stored evidence to create or retrieve a report.</p>
+          ${form('investigate',select('id','Open finding',[['','Select a finding'],...findings.value.map(f=>[f.finding_id,`${f.title} (${label(f.severity)})`])],'','required'),'Run investigation')}
+          ${actions(button('Browse all findings','go','incidents'))}</div>` :
+          viewState('No open findings to investigate','Deep Track starts from a finding, not from a blank report. If your workspace is new, connect an application and let events reach the detector.',
+            button('Browse findings','go','incidents')+button('Open integration setup','go','integrations'));
+    const body = reports.status === 'rejected' ? viewState('Could not load reports',errorText(reports.reason),button('Retry','refresh')) :
+      reports.value.length ? table(['Report','Finding','Verdict','Provider','Completed'],reports.value.map(d=>[link(d.investigation_id,'investigation',d.investigation_id)+tableMeta(d.investigator_provider,d.completed_at),esc(d.finding_id),pill(d.verdict),esc(d.investigator_provider),esc(date(d.completed_at))]),'','table-priority')+pager(reports.value.length) :
+        empty(offset ? 'No investigations on this page.' : 'No saved investigations. A completed investigation will appear here.')+pager(0);
+    return panel('Start an investigation',`<div class="panel-body">${launch}</div>`)+panel('Investigation reports',body);
   }
   async function mitre() {
     const result = await api('/threat-intelligence/mitre-coverage');
@@ -1211,7 +1300,8 @@
   const appTable = rows => table(['Application','Environment','Telemetry status','Events','Last event'],rows.map(a=>[link(a.name,'app',a.app_id),esc(a.environment),pill(a.status),number(a.event_count),esc(date(a.last_event_at))]),'No applications are registered.');
   async function assets() {
     const result = await api('/apps');
-    return panel('Registered applications',stmt('Telemetry status is reported per application. Host and sensor inventory are not instrumented by this API.')+appTable(result),
+    return panel('Registered applications',result.length ? appTable(result) :
+      viewState('No applications are registered','Applications are the sources of telemetry in this workspace. Open integration setup for the exact endpoint and registration steps.',button('Open integration setup','go','integrations')),
       can('keys:write') ? button('Register application','newApp') : '');
   }
   async function rules() {
@@ -1232,8 +1322,13 @@
   }
   async function integrations() {
     const [applications,keys] = await Promise.allSettled([api('/apps'),can('keys:read') ? api('/keys') : Promise.resolve(null)]);
-    return panel('Telemetry integrations', stmt('Send telemetry through the ingestion API with a scoped application key. Keys are shown once at provisioning or rotation.')+
-      `<div class="toolbar"><a href="/documentation">Integration documentation</a></div>`+
+    return panel('Send your first event',`<div class="panel-body brief-workspace"><div class="stack">
+        <p>Register your application, store its scoped ingestion key, then send telemetry. Verify that it appears in Event explorer.</p>
+        ${actions(`<a class="text-link" href="/documentation">Integration documentation</a>`+button('Open Event explorer','go','events'))}
+      </div><div class="stack">
+        <div class="field">Ingestion endpoint</div><code class="data-code">POST ${esc(location.origin)}/v1/events</code>
+        <p class="muted">Authenticate with your application’s ingestion key. The console only shows new or rotated keys once.</p>
+      </div></div>`)+panel('Telemetry integrations',
       (applications.status === 'fulfilled' ? appTable(applications.value) : stmt(errorText(applications.reason),'problem')),can('keys:write')?button('Register application','newApp'):'')+
       panel('Application API keys', keys.status === 'rejected' ? stmt(errorText(keys.reason),'problem') : keys.value === null ? stmt('Your credential cannot list keys.') :
         table(['Key prefix','Application','Status','Permissions','Expires','Actions'],keys.value.map(k=>[
@@ -1268,19 +1363,27 @@
       panel('Console appearance',`<div class="panel-body actions">${button('Toggle theme','theme')}${button('Toggle table density','density')}</div>`);
   }
   const views = {overview, events, incidents, iocs, deeptrack, mitre, topology, assets, rules, defense, integrations, audit, settings};
+  const restrictedView = (permission,error) => {
+    const info = human() ?
+      'This operator session does not have access. Check your workspace role, or sign back in if your access changed.' :
+      'You are connected with an API key. Ingest-only keys cannot open operator views. Sign in with your operator account instead.';
+    return `<section class="panel">${viewState('Access restricted', info, button('Sign out and switch credentials','signOut','', 'btn-primary')+button('View session permissions','go','settings'))}
+      ${permission ? stmt(`Required permission: ${permission}`) : ''}${error ? stmt(error,'problem') : ''}</section>`;
+  };
   async function loadView(quiet = false) {
     if (!profile || switching) return;
     const seq = ++viewSeq;
     const root = $('#viewRoot');
     pendingView = true;
     root.setAttribute('aria-busy','true');
-    if (!quiet) root.innerHTML = stmt(`Loading ${nav.get(view).toLowerCase()}…`);
+    if (!quiet) root.innerHTML = `<section class="panel">${viewState(`Loading ${nav.get(view).toLowerCase()}`, 'Retrieving records for the current workspace.')}</section>`;
     try {
-      const html = await views[view]();
+      const permission = missingViewPermission(view);
+      const html = permission ? restrictedView(permission) : await views[view](seq);
       if (seq === viewSeq) root.innerHTML = html;
     } catch (err) {
-      if (seq === viewSeq) root.innerHTML = panel(err.status === 403 ? 'Access restricted' : 'Could not load this view',
-        stmt(errorText(err),'problem')+`<div class="toolbar">${button('Retry','refresh')}</div>`);
+      if (seq === viewSeq) root.innerHTML = err.status === 403 ? restrictedView(viewRequirements[view], errorText(err)) :
+        `<section class="panel">${viewState('Could not load this view',errorText(err),button('Retry','refresh','', 'btn-primary'))}</section>`;
     } finally {
       if (seq === viewSeq) { pendingView = false; root.removeAttribute('aria-busy'); }
     }
@@ -1290,6 +1393,11 @@
   const detailNames = {event:'Telemetry event', finding:'Security finding', incident:'Incident', ioc:'Threat indicator',
     investigation:'Investigation report', technique:'ATT&CK technique', app:'Application', rule:'Detection rule', action:'Response action'};
   const codeField = (name,_title,value) => `<input type="hidden" name="${name}" value="${esc(value)}">`;
+  const recordSection = (title,body) => `<section class="record-section"><h3>${esc(title)}</h3>${body}</section>`;
+  const eventTrace = entries => entries.length ? `<ol class="event-trace">${entries.map(e=>`<li>
+    <time>${esc(date(e.timestamp))}</time>${link(e.event_type,'event',e.event_id)}
+    <span class="muted">${esc(e.service_id || 'Unknown service')} · ${esc(label(e.severity))}</span></li>`).join('')}</ol>` :
+    '<p>No telemetry was linked to this incident’s traces.</p>';
   function detailBody(kind, record) {
     const d = record;
     switch(kind) {
@@ -1301,7 +1409,8 @@
         (human() && can('incidents:write') ? form('findingFeedback',codeField('id','',d.finding_id)+
           select('status','Finding status',findingsStatuses,d.status)+area('reason','Reason','required minlength="3" maxlength="1000"'),'Save finding status') : '')+json(d);
       case 'incident': return pairs([['Incident ID',d.incident_id],['Status',label(d.status)],['Severity',d.severity],['Assignee',d.assigned_to || 'Unassigned'],['Affected services',d.affected_services.join(', ') || '—'],['Updated',date(d.updated_at)]])+
-        `<div class="actions">${d.findings.map(f=>link(f.title,'finding',f.finding_id)).join(' ')}</div>`+
+        recordSection('Linked findings',d.findings.length ? actions(d.findings.map(f=>link(f.title,'finding',f.finding_id)).join(' ')) : '<p>No findings are linked to this incident.</p>')+
+        recordSection('Event timeline',eventTrace(d.events_timeline || []))+
         (can('incidents:write') ? form('updateIncident',codeField('id','',d.incident_id)+field('title','Title','required minlength="3" maxlength="255"',d.title)+
           area('summary','Summary','',d.summary)+select('severity','Severity',severity.slice(1),d.severity)+
           select('status','Incident status',incidentStatuses,d.status)+field('assigned_to','Assignee','',d.assigned_to),'Save incident') : stmt(d.summary || 'No summary.'))+json(d);
@@ -1311,7 +1420,9 @@
         (d.is_active && can('threat_intel:write') ? `<div class="actions">${button('Deactivate indicator','deactivateIoc',d.ioc_id,'btn-danger')}</div>` : '')+json(d);
       case 'investigation': return stmt(d.summary)+pairs([['Report',d.investigation_id],['Verdict',label(d.verdict)],['Provider',d.investigator_provider],['Model',d.investigator_model],['Completed',date(d.completed_at)]])+
         `<div class="actions">${(d.finding_id && !d.finding_id.startsWith('query-')) ? link('Open source finding','finding',d.finding_id) : ''}</div>`+
-        (d.hypotheses || []).map(h=>panel(h.title,stmt(h.description)+`<div class="toolbar">${(h.supporting_evidence || []).map(c=>link(c.event_id,'event',c.event_id)).join(' ')}</div>`)).join('')+json(d);
+        (d.hypotheses || []).map(h=>recordSection(h.title,`<p>${esc(h.description)}</p>`+
+          ((h.supporting_evidence || []).length ? `<ul>${h.supporting_evidence.map(c=>`<li>${link(c.event_id,'event',c.event_id)}${c.relevance ? `<p>${esc(c.relevance)}</p>` : ''}</li>`).join('')}</ul>` : ''))).join('')+
+        ((d.recommended_mitigations || []).length ? recordSection('Recommendations',`<ul>${d.recommended_mitigations.map(value=>`<li>${esc(value)}</li>`).join('')}</ul>`) : '')+json(d);
       case 'technique': return pairs([['Technique',d.technique_id],['Tactic',label(d.tactic)],['Detectors',d.detectors.join(', ') || '—'],['Indicators',d.ioc_count],['Open findings',d.active_findings_count]])+stmt(d.mitigation_strategy);
       case 'app': return pairs([['Application ID',d.app_id],['Environment',d.environment],['Status',label(d.status)],['Events',number(d.event_count)],['Last event',date(d.last_event_at)]])+
         stmt(d.description || 'No description.')+`<div class="actions">${button('Open application events','appEvents',d.app_id)}</div>`+json(d);
@@ -1436,6 +1547,7 @@
   async function switchWorkspace(target) {
     if (!human() || switching || target === profile.tenant_id) return;
     switching = true; ++viewSeq; ++detailSeq;
+    eventExport = null;
     stopPolling(); closeOverlay(false); chrome();
     const seq = sessionSeq;
     try {
@@ -1513,7 +1625,13 @@
       case 'findingFeedback': await post(`${endpoint('/findings',id)}/feedback`,fields); next = ['finding',id]; break;
       case 'investigate':
         response = await post(endpoint('/investigations',id));
+        message = 'Investigation report ready.';
         next = ['investigation',response.investigation_id]; break;
+      case 'aggregateIncidents':
+        response = await post('/incidents/aggregate');
+        filters = {tab:'incidents'}; offset = 0;
+        message = response.length ? `${number(response.length)} ${response.length === 1 ? 'incident' : 'incidents'} created.` : 'No unassigned findings matched a correlation group.';
+        break;
       case 'createIncident':
         response = await post('/incidents',{...fields,finding_ids:csv(fields.finding_ids),assigned_to:fields.assigned_to || null});
         filters = {tab:'incidents'}; offset = 0; next = ['incident',response.incident_id]; break;
@@ -1664,12 +1782,26 @@
       case 'go': closeOverlay(); go(val); break;
       case 'clear': filters = view === 'incidents' ? {tab:filters.tab} : {}; offset = 0; loadView(); break;
       case 'page': offset = Math.max(0,offset+(val==='next'?pageSize:-pageSize)); loadView(); break;
+      case 'exportEvents': {
+        if (view !== 'events' || eventExport?.session !== sessionSeq || !eventExport.entries.length) break;
+        const blob = new Blob([JSON.stringify(eventExport.entries,null,2)+'\n'],{type:'application/json'});
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = 'ternline-events.json';
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+        break;
+      }
       case 'trace': trace(val); break;
       case 'appEvents': closeOverlay(false); ++detailSeq; appId=val; filters={}; offset=0; go('events'); break;
       case 'retryDetail': { const {kind,id} = route(); if (kind) loadDetail(kind,id); break; }
       case 'newIncident': case 'newIoc': case 'newApp': case 'newKey':
       case 'historySearch': case 'iocMatch': case 'newRule':
       case 'newWorkspace': case 'renameWorkspace': case 'addMember': case 'changePassword': createForm(el.dataset.action); break;
+      case 'aggregateIncidents': confirmForm('Group related findings','Create incidents from unassigned findings that correlate in your workspace. Existing incidents are not replaced.','aggregateIncidents',''); break;
       case 'deactivateIoc': confirmForm('Deactivate indicator','The indicator will no longer be active for matching.','deactivateIoc',val); break;
       case 'rotateKey': confirmForm('Rotate key','The old key will stop working immediately. Update the application with the replacement.','rotateKey',val); break;
       case 'revokeKey': confirmForm('Revoke key','The application will no longer be able to use this key. This cannot be undone.','revokeKey',val); break;

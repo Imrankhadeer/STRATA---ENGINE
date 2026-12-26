@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1417">
+  <meta name="theme-color" content="#171613">
   <meta name="description" content="Ternline connects security signals across services so teams can investigate with evidence and validate reusable detections.">
   <title>Ternline | Follow the signal</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -11,13 +11,13 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0b1417;
-      --surface: #102126;
-      --ink: #eef6f2;
-      --muted: #a4b8ba;
-      --line: #30444a;
-      --accent: #9df2cc;
-      --accent-ink: #10271f;
+      --bg: #171613;
+      --surface: #211f1a;
+      --ink: #f4eee1;
+      --muted: #c8beab;
+      --line: #494238;
+      --accent: #f1c36a;
+      --accent-ink: #261907;
       --measure: 1120px;
       --body: 1rem;
       --small: .875rem;
@@ -48,17 +48,17 @@
     .nav-links a:hover, .nav-links .nav-console, footer a:hover { color: var(--accent); }
     .nav-console { padding-left: 20px; border-left: 1px solid var(--line); font-weight: 650; }
     .menu { display: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 0 12px; cursor: pointer; }
-    .hero { padding: 142px 0 45px; text-align: center; background: radial-gradient(ellipse at 50% 86%, #163338 0%, var(--bg) 70%); }
+    .hero { padding: 129px 0 44px; text-align: center; background: radial-gradient(ellipse at 50% 91%, #2d2415 0%, var(--bg) 69%); }
     .hero h1 { max-width: 17ch; margin-inline: auto; font-size: clamp(3.25rem, 8.1vw, 7.35rem); line-height: .92; letter-spacing: -.072em; text-wrap: balance; }
     .hero h1 .accent { color: var(--accent); }
     .hero p { margin: 24px auto 0; max-width: 58ch; color: var(--muted); text-wrap: balance; }
-    .cta { display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 48px; padding: 0 18px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 750; text-decoration: none; transition: background-color 160ms ease, transform 160ms ease; }
-    .cta:hover { background: #c1fae1; transform: translateY(-2px); }
+    .cta { display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 48px; padding: 0 18px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-weight: 750; text-decoration: none; transition: background-color 160ms ease, transform 160ms ease; }
+    .cta:hover { background: #f9d998; transform: translateY(-2px); }
     .hero .cta { margin-top: 25px; }
     .signal { width: min(860px, 100%); margin: 30px auto 0; }
     .signal svg { width: 100%; height: auto; }
-    .signal .wire { fill: none; stroke: #477679; stroke-width: 1.5; }
-    .signal .node { fill: #163338; stroke: #72aaa4; stroke-width: 1.5; }
+    .signal .wire { fill: none; stroke: #8a6e41; stroke-width: 1.5; }
+    .signal .node { fill: #302619; stroke: #c8a267; stroke-width: 1.5; }
     .signal .trace { fill: none; stroke: var(--accent); stroke-width: 2; }
     .signal figcaption { margin-top: -5px; color: var(--muted); font-size: var(--small); }
     .section { padding: 74px 0; border-top: 1px solid var(--line); }
@@ -70,7 +70,7 @@
     .features svg { width: 21px; height: 21px; align-self: center; color: var(--accent); stroke-width: 1.6; }
     h3 { font-size: var(--body); font-weight: 720; letter-spacing: -.015em; }
     .workflow { background: var(--surface); }
-    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; margin: 36px 0 0; padding: 0; border-top: 1px solid #5b827c; counter-reset: steps; }
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; margin: 36px 0 0; padding: 0; border-top: 1px solid #857052; counter-reset: steps; }
     .steps li { position: relative; counter-increment: steps; padding: 20px 18px 0 0; }
     .steps li::before { content: counter(steps, decimal-leading-zero); position: relative; display: block; margin-bottom: 10px; font-size: var(--small); color: var(--accent); font-variant-numeric: tabular-nums; }
     .steps h3 { margin-bottom: 6px; }
@@ -80,7 +80,7 @@
     .architecture dl div { display: grid; gap: 5px; padding: 14px 0; border-bottom: 1px solid var(--line); }
     .architecture dt { font-weight: 700; }
     .architecture dd { margin: 0; color: var(--muted); }
-    .closeout { background: linear-gradient(115deg, #15332e, #102126 78%); }
+    .closeout { background: linear-gradient(115deg, #382a17, var(--surface) 78%); }
     .closeout .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 24px; }
     .closeout p { margin-top: 10px; }
     footer { border-top: 1px solid var(--line); }
@@ -142,8 +142,8 @@
         <figure class="signal">
           <svg viewBox="0 0 860 150" aria-hidden="true">
             <defs>
-              <pattern id="signalGrid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0v24" fill="none" stroke="#3f6267" opacity=".34"/></pattern>
-              <linearGradient id="traceFade"><stop stop-color="#9df2cc" stop-opacity=".1"/><stop offset=".5" stop-color="#9df2cc"/><stop offset="1" stop-color="#9df2cc" stop-opacity=".26"/></linearGradient>
+              <pattern id="signalGrid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0v24" fill="none" stroke="#796748" opacity=".34"/></pattern>
+              <linearGradient id="traceFade"><stop stop-color="#f1c36a" stop-opacity=".1"/><stop offset=".5" stop-color="#f1c36a"/><stop offset="1" stop-color="#f1c36a" stop-opacity=".26"/></linearGradient>
             </defs>
             <rect x="0" y="1" width="860" height="147" rx="12" fill="url(#signalGrid)"/>
             <path class="wire" d="M28 37h164l89 37h139m-392 38h164l89-38m149 0h115l83-37h193m-276 37 83 38h193"/>
