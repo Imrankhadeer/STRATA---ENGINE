@@ -9,6 +9,15 @@
 
 set -e
 
+# Load production overrides before choosing Docker or local Python mode.
+# Exporting lets both Docker Compose interpolation and Python settings see them.
+if [ -f ".env.production" ]; then
+  echo "==> Loading production environment from .env.production..."
+  set -a
+  . ./.env.production
+  set +a
+fi
+
 echo ""
 echo "============================================================"
 echo "  TERNLINE — Security Intelligence Engine"
