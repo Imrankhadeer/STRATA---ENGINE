@@ -61,10 +61,11 @@ services:
       - PORT=8000
       - DATABASE_URL=${DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the production environment}@db:5432/${POSTGRES_DB:-cyber_engine}}
       - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      # This bundled stack requires Redis; standalone single-worker deployments may opt out.
       - REDIS_REQUIRED=true
       - ALLOW_SIMULATION_API=false
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/ops/health"]
+      test: ["CMD", "curl", "-fsS", "--max-time", "4", "http://localhost:8000/health"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -86,4 +87,3 @@ services:
 volumes:
   ternline_pg_data:
   ternline_redis_data:
-

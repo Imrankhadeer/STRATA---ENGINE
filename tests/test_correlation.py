@@ -15,13 +15,11 @@ Covers:
   10. Finding evidence contains all required fields.
 """
 
-import pytest
 import uuid
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 from backend.detection.correlation import CrossServiceExfiltrationDetector
 from backend.schemas.events import CanonicalEvent
-
 
 TENANT = "tenant-test"
 APP = "test-app"
@@ -47,7 +45,7 @@ def _make_event(
         trace_id=trace_id,
         target_resource=target_resource,
         attributes=attributes or {},
-        timestamp=timestamp or datetime.now(timezone.utc),
+        timestamp=timestamp or datetime.now(UTC),
     )
 
 
@@ -108,7 +106,7 @@ class TestSuspiciousSequenceTriggers:
 
     def test_full_three_stage_sequence_triggers_finding(self):
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         assert detector.evaluate(_api_internal_request(ts=now)) is None
         assert detector.evaluate(_worker_anomalous(ts=now + timedelta(seconds=1))) is None
@@ -123,7 +121,7 @@ class TestSuspiciousSequenceTriggers:
 
     def test_finding_evidence_has_all_required_fields(self):
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         detector.evaluate(_api_internal_request(ts=now))
         detector.evaluate(_worker_anomalous(ts=now + timedelta(seconds=1)))
@@ -158,7 +156,7 @@ class TestSuspiciousSequenceTriggers:
     def test_order_api_then_db_then_worker_still_triggers(self):
         """Out-of-order arrival: the pattern completes once all 3 stages arrive."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         assert detector.evaluate(_api_internal_request(ts=now)) is None
         assert detector.evaluate(_db_bulk_sensitive(ts=now + timedelta(seconds=1))) is None
@@ -178,7 +176,7 @@ class TestNormalTrafficDoesNotTrigger:
     def test_normal_four_event_flow_no_finding(self):
         """The normal scenario from run_scenario.py: login + profile + job + select."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         trace = "trace-normal-flow"
 
         events = [
@@ -243,7 +241,7 @@ class TestMismatchedTraceIDs:
 
     def test_different_traces_no_correlation(self):
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         assert detector.evaluate(_api_internal_request(trace_id="trace-A", ts=now)) is None
         assert detector.evaluate(_worker_anomalous(trace_id="trace-B", ts=now + timedelta(seconds=1))) is None
@@ -269,7 +267,7 @@ class TestTimeWindowExpiry:
     def test_stages_outside_window_no_finding(self):
         """Stage 3 arrives 10 minutes after stage 1, beyond the 60s window."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=60)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         assert detector.evaluate(_api_internal_request(ts=now)) is None
         assert detector.evaluate(_worker_anomalous(ts=now + timedelta(seconds=30))) is None
@@ -280,7 +278,7 @@ class TestTimeWindowExpiry:
     def test_stages_just_within_window_triggers(self):
         """All three stages arrive within the window boundary."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=60)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         assert detector.evaluate(_api_internal_request(ts=now)) is None
         assert detector.evaluate(_worker_anomalous(ts=now + timedelta(seconds=25))) is None
@@ -297,7 +295,7 @@ class TestDeduplication:
 
     def test_replay_same_trace_no_duplicate_finding(self):
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         api_ev = _api_internal_request(ts=now)
         worker_ev = _worker_anomalous(ts=now + timedelta(seconds=1))
@@ -316,7 +314,7 @@ class TestDeduplication:
     def test_same_event_id_no_duplicate(self):
         """Replay with identical event_id values."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         fixed_ids = [str(uuid.uuid4()) for _ in range(3)]
 
         detector.evaluate(_api_internal_request(ts=now, event_id=fixed_ids[0]))
@@ -340,7 +338,7 @@ class TestBenignLookalikes:
     def test_public_endpoint_with_anomalous_worker_and_bulk_query(self):
         """API hit targets a PUBLIC endpoint → stage 1 does not match."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         trace = "trace-benign-public"
 
         # Public endpoint, not internal
@@ -355,7 +353,7 @@ class TestBenignLookalikes:
     def test_internal_endpoint_normal_worker_bulk_query(self):
         """API hits internal endpoint, but worker job is NORMAL (not anomalous)."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         trace = "trace-benign-normal-worker"
 
         assert detector.evaluate(_api_internal_request(trace_id=trace, ts=now)) is None
@@ -370,7 +368,7 @@ class TestBenignLookalikes:
     def test_full_stages_but_nonsensitive_table(self):
         """All three stages present, but DB query is on a non-sensitive table."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         trace = "trace-benign-nonsensitive"
 
         assert detector.evaluate(_api_internal_request(trace_id=trace, ts=now)) is None
@@ -388,7 +386,7 @@ class TestBenignLookalikes:
         detector = CrossServiceExfiltrationDetector(
             time_window_seconds=300, bulk_row_threshold=1000
         )
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         trace = "trace-benign-low-rows"
 
         assert detector.evaluate(_api_internal_request(trace_id=trace, ts=now)) is None
@@ -409,7 +407,7 @@ class TestTenantIsolation:
     def test_same_trace_different_tenants_no_correlation(self):
         """Stages from different tenants sharing the same trace ID must NOT correlate."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         shared_trace = "trace-shared-cross-tenant"
 
         assert detector.evaluate(
@@ -426,7 +424,7 @@ class TestTenantIsolation:
     def test_same_tenant_same_trace_triggers(self):
         """Sanity: same tenant + same trace still triggers."""
         detector = CrossServiceExfiltrationDetector(time_window_seconds=300)
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         trace = "trace-same-tenant-ok"
 
         detector.evaluate(_api_internal_request(trace_id=trace, tenant_id="tenant-X", ts=now))
@@ -451,10 +449,10 @@ class TestEndToEndCorrelationViaAPI:
         and verifies a SecurityFinding is persisted in the database.
         """
         from backend.models import SecurityFinding
-        from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+        from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
         trace = f"trace-e2e-exfil-{uuid.uuid4().hex[:8]}"
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         events = [
             {

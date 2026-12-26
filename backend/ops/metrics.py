@@ -9,14 +9,17 @@ Provides standard Prometheus text exposition format (0.0.4) for:
 - Live console SSE subscriber counts
 """
 
+import logging
 import threading
 import time
-from typing import Dict, Tuple, Optional
-from sqlalchemy.orm import Session
-from sqlalchemy import func, text
 
-from backend.models import SecurityFinding, DeclarativeRuleModel, EventModel
+from sqlalchemy import func, text
+from sqlalchemy.orm import Session
+
+from backend.models import DeclarativeRuleModel
 from backend.ops.bus import ops_bus
+
+logger = logging.getLogger(__name__)
 
 
 class MetricsRegistry:
@@ -25,9 +28,9 @@ class MetricsRegistry:
     def __init__(self):
         self._lock = threading.Lock()
         # (tenant_id, service_id, status) -> count
-        self._event_counters: Dict[Tuple[str, str, str], int] = {}
+        self._event_counters: dict[tuple[str, str, str], int] = {}
         # (tenant_id, detector_id, severity) -> count
-        self._finding_counters: Dict[Tuple[str, str, str], int] = {}
+        self._finding_counters: dict[tuple[str, str, str], int] = {}
         # Latency tracking
         self._total_ingest_time: float = 0.0
         self._total_ingest_count: int = 0
@@ -55,8 +58,8 @@ class MetricsRegistry:
 
     def export_prometheus(
         self,
-        db: Optional[Session] = None,
-        tenant_id: Optional[str] = None,
+        db: Session | None = None,
+        tenant_id: str | None = None,
     ) -> str:
         """Renders standard Prometheus exposition text."""
         lines = []
@@ -72,9 +75,8 @@ class MetricsRegistry:
                 lines.append(
                     f'cyber_engine_events_ingested_total{{tenant_id="{labels[0]}",service_id="{labels[1]}",status="{labels[2]}"}} {count}'
                 )
-            if not self._event_counters:
-                if tenant_id is None:
-                    lines.append('cyber_engine_events_ingested_total{tenant_id="default",service_id="system",status="accepted"} 0')
+            if not self._event_counters and tenant_id is None:
+                lines.append('cyber_engine_events_ingested_total{tenant_id="default",service_id="system",status="accepted"} 0')
 
         # 2. Ingestion Latency
         lines.append("# HELP cyber_engine_ingest_latency_seconds Latency of last ingestion execution in seconds")
@@ -98,9 +100,8 @@ class MetricsRegistry:
                 lines.append(
                     f'cyber_engine_findings_total{{tenant_id="{labels[0]}",detector_id="{labels[1]}",severity="{labels[2]}"}} {count}'
                 )
-            if not self._finding_counters:
-                if tenant_id is None:
-                    lines.append('cyber_engine_findings_total{tenant_id="default",detector_id="none",severity="none"} 0')
+            if not self._finding_counters and tenant_id is None:
+                lines.append('cyber_engine_findings_total{tenant_id="default",detector_id="none",severity="none"} 0')
 
         # 4. Live Subscribers
         lines.append("# HELP cyber_engine_ops_subscribers_connected Live SSE console clients connected")
@@ -114,7 +115,7 @@ class MetricsRegistry:
             try:
                 db.execute(text("SELECT 1")).scalar()
                 db_latency = time.time() - t_start
-            except Exception:
+            except Exception:  # noqa: BLE001 - A failed probe must still render degraded health metrics.
                 db_healthy = 0
                 db_latency = 0.0
 
@@ -137,8 +138,8 @@ class MetricsRegistry:
                 lines.append("# HELP cyber_engine_active_rules_total Total currently active declarative rules in engine")
                 lines.append("# TYPE cyber_engine_active_rules_total gauge")
                 lines.append(f"cyber_engine_active_rules_total {active_rules_count}")
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001 - Keep serving other metrics if this aggregate fails.
+                logger.debug("Skipping active-rule metrics because the database query failed")
 
         return "\n".join(lines) + "\n"
 

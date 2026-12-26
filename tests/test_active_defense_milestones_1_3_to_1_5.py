@@ -22,15 +22,17 @@ Covers:
 """
 
 import datetime
-import hashlib
-import hmac
-import json
 import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from backend.core.auth import hash_api_key
 from backend.db.session import engine
+from backend.defense.executor import ResponseExecutor
+from backend.defense.filter import ingest_containment_filter
+from backend.defense.rollback import RollbackManager
 from backend.main import app
 from backend.models import (
     ApiKey,
@@ -41,27 +43,14 @@ from backend.models import (
     Tenant,
     TenantDefensePolicyModel,
 )
-from backend.core.auth import hash_api_key
 from backend.schemas.defense import (
     ActionScope,
     ActionStatus,
     ActionType,
-    CandidateResponseAction,
     CredentialAuthority,
-    PlannedResponseAction,
     ProtectionMode,
     TargetEntityType,
 )
-from backend.defense.adapters import (
-    InternalApiKeyAdapter,
-    RedisIngestBlockAdapter,
-    RedisRateLimitAdapter,
-    WebhookContainmentAdapter,
-)
-from backend.defense.executor import ResponseExecutor
-from backend.defense.filter import ingest_containment_filter
-from backend.defense.rollback import RollbackManager
-from backend.defense.verification import VerificationManager
 
 
 @pytest.fixture(autouse=True)
@@ -106,7 +95,7 @@ def _create_action_record(
     status: ActionStatus = ActionStatus.APPROVED,
     scope: ActionScope = ActionScope.TERNLINE_INGEST,
     ttl_seconds: int = 3600,
-    parameters: dict = None,
+    parameters: dict | None = None,
 ) -> DefenseActionModel:
     t = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not t:
@@ -115,7 +104,7 @@ def _create_action_record(
 
     action_id = f"act-{uuid.uuid4().hex[:8]}"
     finding_id = f"find-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     finding = SecurityFinding(
         finding_id=finding_id,
         tenant_id=tenant_id,
@@ -285,10 +274,13 @@ def test_redis_rate_limit_adapter_execute_verify_rollback():
         assert rolled_back.status == ActionStatus.ROLLED_BACK
 
 
-def test_webhook_containment_adapter_hmac_and_dispatch():
+def test_webhook_containment_adapter_hmac_and_dispatch(monkeypatch):
     """Milestone 1.5: Upstream customer gateway adapter calculates HMAC-SHA256 signature header and receipt ID."""
     tenant_id = f"tenant-{uuid.uuid4().hex[:6]}"
     webhook_secret = "super_secret_signing_key_456"
+    import httpx
+
+    monkeypatch.setattr(httpx.Client, 'post', lambda *args, **kwargs: httpx.Response(204))
 
     with Session(bind=engine) as db:
         # Save policy with webhook secret
@@ -301,9 +293,9 @@ def test_webhook_containment_adapter_hmac_and_dispatch():
                 is_active=True,
                 configuration={
                     "webhook_secret": webhook_secret,
-                    "webhook_url": None,  # Dry run simulation mode
+                    "webhook_url": "https://example.test/containment",
                 },
-                updated_at=datetime.datetime.now(datetime.timezone.utc),
+                updated_at=datetime.datetime.now(datetime.UTC),
             )
         )
         db.commit()
@@ -337,8 +329,8 @@ def test_webhook_containment_adapter_hmac_and_dispatch():
             actor="operator:analyst",
             rationale="Customer cleared account session suspension",
         )
-        assert rolled_back.status == ActionStatus.ROLLED_BACK
-        assert rolled_back.rollback_result["receipt_id"].startswith("wh_rb_")
+        assert rolled_back.status == ActionStatus.ROLLBACK_FAILED
+        assert rolled_back.rollback_result["status"] == "unsupported"
 
 
 def test_verification_manager_failure_handling():
@@ -379,7 +371,7 @@ def test_scheduled_ttl_expiration_reconciliation():
 
     with Session(bind=engine) as db:
         # Create action already expired in the past
-        past_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)
+        past_time = datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=60)
         action = _create_action_record(
             db=db,
             tenant_id=tenant_id,
@@ -473,7 +465,7 @@ def test_api_defense_reconcile_expirations_endpoint(auth_client):
             status=ActionStatus.VERIFIED_ACTIVE,
             ttl_seconds=10,
         )
-        action.expires_at = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=5)
+        action.expires_at = datetime.datetime.now(datetime.UTC) - datetime.timedelta(seconds=5)
         db.commit()
         action_id = action.action_id
 

@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
-from enum import Enum
-from typing import Any, Dict, Optional, List
-import uuid
 import re
-from pydantic import BaseModel, Field, field_validator, model_validator
+import uuid
+from datetime import UTC, datetime
+from enum import Enum
+from typing import Any
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class SeverityLevel(str, Enum):
@@ -30,10 +31,10 @@ class CanonicalEvent(BaseModel):
         description="Semantic version of event schema"
     )
     timestamp: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc),
+        default_factory=lambda: datetime.now(UTC),
         description="UTC timestamp of the event occurrence"
     )
-    tenant_id: Optional[str] = Field(
+    tenant_id: str | None = Field(
         default=None,
         max_length=64,
         pattern=r"^[a-zA-Z0-9_\-\.]+$",
@@ -65,32 +66,32 @@ class CanonicalEvent(BaseModel):
         description="Standardized severity level"
     )
 
-    source_resource: Optional[str] = Field(
+    source_resource: str | None = Field(
         default=None,
         max_length=256,
         description="Identifier of source actor/resource (e.g. client IP, user ID, ARN)"
     )
-    target_resource: Optional[str] = Field(
+    target_resource: str | None = Field(
         default=None,
         max_length=256,
         description="Identifier of target resource (e.g. endpoint, table, bucket)"
     )
-    trace_id: Optional[str] = Field(
+    trace_id: str | None = Field(
         default=None,
         max_length=128,
         description="Distributed tracing ID for correlation across services"
     )
-    request_id: Optional[str] = Field(
+    request_id: str | None = Field(
         default=None,
         max_length=128,
         description="HTTP or operational request ID"
     )
 
-    attributes: Dict[str, Any] = Field(
+    attributes: dict[str, Any] = Field(
         default_factory=dict,
         description="Structured key-value payload attributes. Keys must be alphanumeric strings."
     )
-    provenance: Dict[str, Any] = Field(
+    provenance: dict[str, Any] = Field(
         default_factory=dict,
         description="Metadata describing origin, SDK version, host, or sensor info"
     )
@@ -100,25 +101,26 @@ class CanonicalEvent(BaseModel):
     def ensure_utc_timestamp(cls, v: datetime) -> datetime:
         if v.tzinfo is None:
             # Treat naive datetime as UTC
-            return v.replace(tzinfo=timezone.utc)
-        return v.astimezone(timezone.utc)
+            return v.replace(tzinfo=UTC)
+        return v.astimezone(UTC)
 
     @field_validator("attributes")
     @classmethod
-    def sanitize_attributes(cls, v: Dict[str, Any]) -> Dict[str, Any]:
+    def sanitize_attributes(cls, v: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(v, dict):
-            raise ValueError("attributes must be a dictionary")
+            # Pydantic wraps ValueError as a validation error; TypeError would escape.
+            raise ValueError("attributes must be a dictionary")  # noqa: TRY004
         # Ensure keys are sane and payload is bounded
         if len(v) > 200:
             raise ValueError("attributes map cannot exceed 200 keys")
-        for k in v.keys():
+        for k in v:
             if not isinstance(k, str) or not re.match(r"^[a-zA-Z0-9_\-\.]{1,64}$", k):
                 raise ValueError(f"Invalid attribute key format: {k}")
         return v
 
 
 class IngestBatchRequest(BaseModel):
-    events: List[CanonicalEvent] = Field(
+    events: list[CanonicalEvent] = Field(
         ...,
         min_length=1,
         max_length=100,
@@ -130,7 +132,7 @@ class IngestResponse(BaseModel):
     accepted: int
     rejected: int
     duplicates: int
-    event_ids: List[str]
-    errors: List[Dict[str, Any]] = Field(default_factory=list)
+    event_ids: list[str]
+    errors: list[dict[str, Any]] = Field(default_factory=list)
     correlation_status: str = Field(default="ok", description="Status of threat correlation execution: 'ok' or 'degraded'")
-    correlation_degraded_reason: Optional[str] = Field(default=None, description="Explanation if correlation state engine degraded")
+    correlation_degraded_reason: str | None = Field(default=None, description="Explanation if correlation state engine degraded")

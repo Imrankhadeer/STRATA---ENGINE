@@ -8,7 +8,6 @@ and threat analysis.
 """
 
 import re
-from typing import Tuple
 
 OUT_OF_SCOPE_PATTERNS = [
     r"\b(capital of|population of|president of|prime minister of|who is|who was|when was|where is|how tall is)\b",
@@ -38,7 +37,7 @@ SECURITY_OBSERVABILITY_KEYWORDS = {
 }
 
 
-def is_query_in_scope(query: str) -> Tuple[bool, str]:
+def is_query_in_scope(query: str) -> tuple[bool, str]:
     """
     Evaluates whether a natural language query is relevant to cybersecurity telemetry,
     system observability, or incident response.

@@ -8,9 +8,8 @@ Strictly grounded in authenticated tenant database records with validated citati
 import logging
 import re
 import uuid
-from typing import Optional, List, Dict, Any
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,17 +17,21 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.config import settings
-from backend.core.auth import AuthContext, require_permission, get_current_auth, Permission
+from backend.core.auth import (
+    AuthContext,
+    Permission,
+    get_current_auth,
+)
 from backend.db.session import get_db
 from backend.models import (
-    SecurityFinding,
-    DeclarativeRuleModel,
-    TenantDefensePolicyModel,
     ApplicationModel,
+    DeclarativeRuleModel,
     DefenseActionModel,
     EventModel,
     IncidentModel,
     InvestigationReport,
+    SecurityFinding,
+    TenantDefensePolicyModel,
 )
 
 logger = logging.getLogger(__name__)
@@ -45,14 +48,14 @@ _CONVERSATION_TTL_HOURS = 2
 
 def _prune_old_conversations():
     """Remove conversations older than TTL."""
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=_CONVERSATION_TTL_HOURS)
+    cutoff = datetime.now(UTC) - timedelta(hours=_CONVERSATION_TTL_HOURS)
     stale = [cid for cid, ts in _conversation_timestamps.items() if ts < cutoff]
     for cid in stale:
         _conversations.pop(cid, None)
         _conversation_timestamps.pop(cid, None)
 
 
-def _build_workspace_context(db: Session, tenant_id: str, current_page: Optional[str] = None) -> str:
+def _build_workspace_context(db: Session, tenant_id: str, current_page: str | None = None) -> str:
     """Build a concise, permission-scoped workspace telemetry context for the assistant."""
     lines = [f"--- LIVE WORKSPACE TELEMETRY CONTEXT (Tenant: {tenant_id}) ---"]
     try:
@@ -128,7 +131,7 @@ def _build_workspace_context(db: Session, tenant_id: str, current_page: Optional
             lines.append("Containment Actions Awaiting Approval: 0 (no actions pending sign-off)")
 
         # 7. Ingestion throughput (last 1 hour)
-        one_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+        one_hour_ago = datetime.now(UTC) - timedelta(hours=1)
         recent_count = (
             db.query(EventModel)
             .filter(EventModel.tenant_id == tenant_id, EventModel.timestamp >= one_hour_ago)
@@ -137,7 +140,7 @@ def _build_workspace_context(db: Session, tenant_id: str, current_page: Optional
         lines.append(f"Telemetry Events Ingested in Last 1 Hour: {recent_count}")
 
     except Exception as e:
-        logger.warning("Error fetching workspace context for assistant: %s", e)
+        logger.warning("Error fetching workspace context for assistant", exc_info=True)
         lines.append(f"Workspace Context: Telemetry available (query detail unavailable: {e})")
 
     lines.append("--- END WORKSPACE CONTEXT ---")
@@ -171,27 +174,27 @@ Politely decline: "I'm the Ternline Workspace Assistant. I assist with security 
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=4000)
-    conversation_id: Optional[str] = None
-    context: Optional[dict] = None
+    conversation_id: str | None = None
+    context: dict | None = None
 
 
 class ValidatedCitation(BaseModel):
     type: str
     id: str
-    title: Optional[str] = None
-    severity: Optional[str] = None
+    title: str | None = None
+    severity: str | None = None
     verified: bool = True
 
 
 class ChatResponse(BaseModel):
     reply: str
     conversation_id: str
-    citations: List[ValidatedCitation] = Field(default_factory=list)
+    citations: list[ValidatedCitation] = Field(default_factory=list)
 
 
-def _validate_citations(reply_text: str, db: Session, tenant_id: str) -> List[ValidatedCitation]:
+def _validate_citations(reply_text: str, db: Session, tenant_id: str) -> list[ValidatedCitation]:
     """Extract and strictly validate record citations from the assistant reply."""
-    citations: List[ValidatedCitation] = []
+    citations: list[ValidatedCitation] = []
     seen = set()
 
     # Findings
@@ -268,7 +271,7 @@ def _synthesize_grounded_response(
     messages: list,
     tenant_id: str,
     note: str = "",
-    db: Optional[Session] = None,
+    db: Session | None = None,
 ) -> str:
     """
     Synthesizes a factually grounded, verified response from live database telemetry context.
@@ -288,7 +291,7 @@ def _synthesize_grounded_response(
             "and related workspace topics. For general questions, please use a general-purpose assistant."
         )
 
-    lines = [f"**Ternline Workspace Assistant** (`{tenant_id}`)\n"]
+    lines = [f"**Development mock assistant — workspace records** (`{tenant_id}`)\n"]
 
     if note:
         lines.append(f"> ℹ️ **Service Notice**: {note}\n")
@@ -298,7 +301,7 @@ def _synthesize_grounded_response(
     incidents = []
     active_rules = []
     apps = []
-    policy_mode = "OBSERVE"
+    policy_mode = "not recorded"
     recent_events_count = 0
 
     if db:
@@ -326,7 +329,7 @@ def _synthesize_grounded_response(
             pol = db.query(TenantDefensePolicyModel).filter(TenantDefensePolicyModel.tenant_id == tenant_id).first()
             if pol and pol.default_mode:
                 policy_mode = pol.default_mode.upper()
-            one_hour_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+            one_hour_ago = datetime.now(UTC) - timedelta(hours=1)
             recent_events_count = (
                 db.query(EventModel)
                 .filter(EventModel.tenant_id == tenant_id, EventModel.timestamp >= one_hour_ago)
@@ -334,6 +337,9 @@ def _synthesize_grounded_response(
             )
         except Exception as e:
             logger.warning("Error fetching live database records for assistant response: %s", e)
+            raise HTTPException(status_code=503, detail="Workspace records are unavailable.") from e
+    else:
+        raise HTTPException(status_code=503, detail="Workspace records are unavailable.")
 
     # 1. Findings / Alerts / Attacks
     if any(k in user_lower for k in ("finding", "incident", "attack", "exfil", "threat", "breach", "alert")):
@@ -351,7 +357,7 @@ def _synthesize_grounded_response(
                 lines.append(f"- **[{inc.severity.upper()}]** \"{inc.title}\" (ID: `[{inc.incident_id}]`, Status: `{inc.status}`)")
         else:
             lines.append("### Active Workspace Findings")
-            lines.append("No active security findings are currently recorded for this workspace. Fast Track detection pipelines are nominal and running clean baseline telemetry.")
+            lines.append("No findings or incidents were returned for this workspace.")
 
     # 2. Rules / Detection Engineering
     elif any(k in user_lower for k in ("rule", "detection", "threshold", "sequence", "promote", "registry")):
@@ -366,14 +372,12 @@ def _synthesize_grounded_response(
 
     # 3. Health / Pipeline / Status / Engine
     elif any(k in user_lower for k in ("health", "status", "pipeline", "latency", "engine", "system", "defense")):
-        lines.append("### Engine & Telemetry Pipeline Health")
-        lines.append(f"- **Fast Track Detection Engine**: Online (<1ms deterministic evaluation)")
+        lines.append("### Workspace telemetry (not a health check)")
         lines.append(f"- **Active Defense Policy Mode**: **{policy_mode}**")
         lines.append(f"- **Telemetry Throughput**: {recent_events_count} events ingested in the past hour")
         if apps:
             app_str = ", ".join([f"`{a.name or a.id}`" for a in apps])
             lines.append(f"- **Connected Applications**: {app_str}")
-        lines.append("- **Database & State Store**: PostgreSQL 16 operational; Redis/In-Memory correlation state healthy.")
 
     # 4. Events / Telemetry
     elif any(k in user_lower for k in ("event", "telemetry", "signal", "log", "sample")):
@@ -395,10 +399,10 @@ def _synthesize_grounded_response(
     return "\n".join(lines)
 
 
-async def _call_llm(messages: list, tenant_id: str, db: Optional[Session] = None) -> str:
+async def _call_llm(messages: list, tenant_id: str, db: Session | None = None) -> str:
     """Call the configured LLM provider for the assistant, falling back cleanly to grounded database telemetry."""
     provider = settings.INVESTIGATOR_PROVIDER
-    if provider == "mock":
+    if provider == "mock" and settings.ENVIRONMENT.lower() == "development":
         return _synthesize_grounded_response(messages, tenant_id, db=db)
 
     base_url = settings.INVESTIGATOR_BASE_URL.rstrip("/")
@@ -406,14 +410,8 @@ async def _call_llm(messages: list, tenant_id: str, db: Optional[Session] = None
     model = settings.INVESTIGATOR_MODEL
     timeout = min(settings.INVESTIGATOR_TIMEOUT_SECONDS, 18.0)
 
-    if not api_key:
-        logger.warning("Assistant LLM: INVESTIGATOR_API_KEY not configured. Using grounded workspace fallback.")
-        return _synthesize_grounded_response(
-            messages,
-            tenant_id,
-            note="INVESTIGATOR_API_KEY is not configured. Running on grounded workspace telemetry engine.",
-            db=db,
-        )
+    if not api_key or provider == "mock":
+        raise HTTPException(status_code=503, detail="Assistant model is unavailable.")
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -437,32 +435,12 @@ async def _call_llm(messages: list, tenant_id: str, db: Optional[Session] = None
             resp.raise_for_status()
             data = resp.json()
             content = data["choices"][0]["message"]["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("Missing response text")
             return content.strip()
-    except httpx.HTTPStatusError as e:
-        code = e.response.status_code
-        logger.warning("Assistant LLM: HTTP %s from %s. Using grounded workspace fallback.", code, base_url)
-        return _synthesize_grounded_response(
-            messages,
-            tenant_id,
-            note=f"Meta LLM API returned HTTP {code}. Synthesized from verified workspace database records.",
-            db=db,
-        )
-    except httpx.TimeoutException:
-        logger.warning("Assistant LLM: Request timed out (%ss). Using grounded workspace fallback.", timeout)
-        return _synthesize_grounded_response(
-            messages,
-            tenant_id,
-            note=f"Meta LLM API request timed out ({timeout}s). Synthesized from verified workspace database records.",
-            db=db,
-        )
-    except Exception as e:
-        logger.warning("Assistant LLM: Upstream failure (%s). Using grounded workspace fallback.", e)
-        return _synthesize_grounded_response(
-            messages,
-            tenant_id,
-            note=f"Meta LLM API connection unavailable. Synthesized from verified workspace database records.",
-            db=db,
-        )
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, IndexError, TypeError) as exc:
+        logger.warning("Assistant model request failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Assistant model is unavailable.") from exc
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -511,8 +489,7 @@ async def assistant_chat(
         system_content += page_context
 
     messages = [{"role": "system", "content": system_content}]
-    for turn in history[-_MAX_TURNS:]:
-        messages.append(turn)
+    messages.extend(history[-_MAX_TURNS:])
     messages.append({"role": "user", "content": req.message})
 
     reply = await _call_llm(messages, auth.tenant_id, db=db)
@@ -526,7 +503,7 @@ async def assistant_chat(
     if len(history) > _MAX_TURNS * 2:
         history = history[-_MAX_TURNS * 2:]
     _conversations[conversation_id] = history
-    _conversation_timestamps[conversation_id] = datetime.now(timezone.utc)
+    _conversation_timestamps[conversation_id] = datetime.now(UTC)
 
     return ChatResponse(
         reply=reply,
@@ -543,4 +520,3 @@ async def clear_conversation(
     """Clear conversation history for a specific conversation ID."""
     _conversations.pop(conversation_id, None)
     _conversation_timestamps.pop(conversation_id, None)
-    return None

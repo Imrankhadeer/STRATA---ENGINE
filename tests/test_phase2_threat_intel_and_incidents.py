@@ -23,6 +23,7 @@ Covers:
 
 import datetime
 import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -36,13 +37,10 @@ from backend.models import (
     Base,
     EventModel,
     IncidentFindingModel,
-    IncidentModel,
     SecurityFinding,
     Tenant,
     ThreatIntelIocModel,
 )
-from backend.schemas.incidents import IncidentSeverity, IncidentStatus
-from backend.schemas.threat_intel import IocSeverity, IocType
 
 
 @pytest.fixture(autouse=True)
@@ -85,12 +83,12 @@ def _create_finding(
     title: str = "Suspicious Access",
     severity: str = "medium",
     detector_id: str = "detector.auth.brute_force",
-    trace_id: str = None,
+    trace_id: str | None = None,
     client_ip: str = "198.51.100.25",
     service_id: str = "api-service",
 ) -> SecurityFinding:
     f_id = f"find-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     finding = SecurityFinding(
         finding_id=f_id,
         tenant_id=tenant_id,
@@ -369,8 +367,8 @@ def test_threat_intel_telemetry_match(auth_client):
                 mitre_techniques=["T1110"],
                 is_active=True,
                 source="test",
-                created_at=datetime.datetime.now(datetime.timezone.utc),
-                updated_at=datetime.datetime.now(datetime.timezone.utc),
+                created_at=datetime.datetime.now(datetime.UTC),
+                updated_at=datetime.datetime.now(datetime.UTC),
             )
         )
         # Record telemetry event
@@ -384,7 +382,7 @@ def test_threat_intel_telemetry_match(auth_client):
                 event_type="auth.login_attempt",
                 severity="info",
                 source_resource=target_ip,
-                timestamp=datetime.datetime.now(datetime.timezone.utc),
+                timestamp=datetime.datetime.now(datetime.UTC),
                 attributes={"ip": target_ip, "user_agent": "curl/7.68.0"},
             )
         )

@@ -1,44 +1,49 @@
 import datetime
 import uuid
-from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from backend.config import settings
-from backend.db.session import get_db
-from backend.models import Tenant, UserModel, WorkspaceMemberModel
 from backend.core.auth import (
-    Permission,
-    Role,
-    get_role_permissions,
+    AuthContext,
     create_operator_token,
     get_current_auth,
-    AuthContext,
-)
-from backend.core.security import (
-    hash_password,
-    verify_password,
-    validate_password_strength,
-    generate_verification_token,
-    auth_rate_limiter,
-    auth_email_rate_limiter,
+    get_role_permissions,
+    require_human_operator,
 )
 from backend.core.email import email_service
+from backend.core.provisioning import provision_tenant
+from backend.core.security import (
+    auth_email_rate_limiter,
+    auth_limit_keys,
+    auth_rate_limiter,
+    generate_verification_token,
+    hash_password,
+    validate_password_strength,
+    verify_password,
+)
+from backend.db.session import get_db
+from backend.models import Tenant, UserModel, WorkspaceMemberModel
 from backend.ops.bus import ops_bus
 from backend.schemas.auth import (
-    UserRegisterRequest,
-    UserLoginRequest,
-    VerifyEmailRequest,
-    ResendVerificationRequest,
-    UserResponse,
-    TokenResponse,
-    MessageResponse,
     ChangePasswordRequest,
-    PasswordResetRequest,
+    MessageResponse,
     PasswordResetConfirmRequest,
+    PasswordResetRequest,
+    ResendVerificationRequest,
+    TokenResponse,
+    UserLoginRequest,
+    UserRegisterRequest,
+    UserResponse,
+    VerifyEmailRequest,
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication & User Management"])
+
+
+def _request_limit_keys(request: Request, operation: str, email: str) -> tuple[str, str]:
+    return auth_limit_keys(operation, request.client.host if request.client else 'unknown', email)
 
 
 @router.post(
@@ -72,7 +77,7 @@ def register_user(
             )
         # Unverified user resubmitting: refresh token and resend verification
         token = generate_verification_token()
-        token_exp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        token_exp = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
             hours=settings.EMAIL_VERIFICATION_EXPIRE_HOURS
         )
         existing_user.hashed_password = hash_password(req.password)
@@ -84,29 +89,25 @@ def register_user(
 
         tenant = db.query(Tenant).filter(Tenant.id == existing_user.tenant_id).first()
         tenant_name = tenant.name if tenant else "Ternline Security"
-        email_service.send_verification_email(
+        sent = email_service.send_verification_email(
             to_email=email,
             token=token,
             tenant_name=tenant_name,
         )
         return MessageResponse(
-            message="Your account is pending verification. A fresh verification email has been sent.",
+            message=("Your account is pending verification. A fresh verification email has been sent."
+                     if sent else "Your account is pending verification. Email was not sent; please retry."),
             success=True,
         )
 
     # 3. Provision workspace/tenant for new user
     tenant_name = req.tenant_name.strip() if req.tenant_name else f"{email.split('@')[0].capitalize()} Workspace"
     tenant_id = f"tenant-{uuid.uuid4().hex[:10]}"
-    new_tenant = Tenant(
-        id=tenant_id,
-        name=tenant_name,
-        is_active=True,
-    )
-    db.add(new_tenant)
+    provision_tenant(db, tenant_id, tenant_name)
 
     # 4. Generate user record and verification token
     token = generate_verification_token()
-    token_exp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+    token_exp = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
         hours=settings.EMAIL_VERIFICATION_EXPIRE_HOURS
     )
 
@@ -131,13 +132,13 @@ def register_user(
         tenant_id=tenant_id,
         user_id=new_user.id,
         role="owner",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db.add(initial_member)
     db.commit()
 
     # 5. Dispatch email verification
-    email_service.send_verification_email(
+    sent = email_service.send_verification_email(
         to_email=email,
         token=token,
         tenant_name=tenant_name,
@@ -151,7 +152,9 @@ def register_user(
     )
 
     return MessageResponse(
-        message="Registration successful. A verification email has been sent to your address. Please verify to activate your account.",
+        message=(("Registration successful. A verification email has been sent to your address."
+                  if sent else "Registration successful, but verification email was not sent. Please retry.")
+                 + " After verification, create an API key in your workspace to start ingestion."),
         success=True,
     )
 
@@ -174,11 +177,11 @@ def verify_email(
             detail="Invalid or expired verification token.",
         )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     exp = user.verification_token_expires_at
     if exp:
         if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=datetime.timezone.utc)
+            exp = exp.replace(tzinfo=datetime.UTC)
         if exp < now:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -226,22 +229,21 @@ def verify_email(
 )
 def resend_verification(
     req: ResendVerificationRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     email = req.email.strip().lower()
-    rate_key = f"resend-verification:{email}"
-    if auth_email_rate_limiter.is_rate_limited(rate_key):
+    if not auth_email_rate_limiter.allow(_request_limit_keys(request, 'resend-verification', email)):
         return MessageResponse(
-            message="If an account with this email exists and is pending verification, a new verification link has been dispatched.",
+            message="If eligible, check your inbox for a verification link. Delivery is not guaranteed.",
             success=True,
         )
-    auth_email_rate_limiter.record_attempt(rate_key)
     user = db.query(UserModel).filter(UserModel.email == email).first()
 
     # Anti-enumeration safeguard: return generic success even if user not found or already verified
     if user and not user.is_verified and user.is_active:
         token = generate_verification_token()
-        token_exp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        token_exp = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
             hours=settings.EMAIL_VERIFICATION_EXPIRE_HOURS
         )
         user.verification_token = token
@@ -257,7 +259,7 @@ def resend_verification(
         )
 
     return MessageResponse(
-        message="If an account with this email exists and is pending verification, a new verification link has been dispatched.",
+        message="If eligible, check your inbox for a verification link. Delivery is not guaranteed.",
         success=True,
     )
 
@@ -269,21 +271,19 @@ def resend_verification(
 )
 def login(
     req: UserLoginRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     email = req.email.strip().lower()
-    rate_limit_key = f"auth:login:{email}"
-
-    if auth_rate_limiter.is_rate_limited(rate_limit_key):
+    if not auth_rate_limiter.allow(_request_limit_keys(request, 'login', email)):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many failed login attempts. Please wait 5 minutes before trying again.",
+            detail="Too many login attempts. Please wait before trying again.",
         )
 
     user = db.query(UserModel).filter(UserModel.email == email).first()
 
     if not user or not verify_password(req.password, user.hashed_password):
-        auth_rate_limiter.record_attempt(rate_limit_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -301,9 +301,6 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Email address has not been verified. Please check your inbox or request a new verification email.",
         )
-
-    # Success: reset failed attempts
-    auth_rate_limiter.reset(rate_limit_key)
 
     scopes = get_role_permissions(user.role or "owner")
     access_token = create_operator_token(
@@ -349,7 +346,7 @@ def get_current_user_profile(
         "app_id": auth.app_id,
         "auth_type": auth.auth_type,
         "is_human": auth.is_human,
-        "permissions": sorted(list(auth.permissions)),
+        "permissions": sorted(auth.permissions),
         "user": UserResponse.model_validate(user) if user else None,
     }
 
@@ -362,19 +359,19 @@ def get_current_user_profile(
 )
 def change_password(
     req: ChangePasswordRequest,
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_human_operator),
     db: Session = Depends(get_db),
 ):
-    if not auth.operator_principal:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Password modification requires an active human operator session.",
-        )
-    user = db.query(UserModel).filter(UserModel.email == auth.operator_principal).first()
+    user = db.query(UserModel).filter(
+        UserModel.email == auth.operator_principal,
+        UserModel.tenant_id == auth.tenant_id,
+        UserModel.is_active.is_(True),
+        UserModel.is_verified.is_(True),
+    ).first()
     if not user:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Operator account not found.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password modification requires an active, verified operator account in this workspace.",
         )
     if not verify_password(req.current_password, user.hashed_password):
         raise HTTPException(
@@ -389,7 +386,7 @@ def change_password(
         )
     user.hashed_password = hash_password(req.new_password)
     user.auth_version += 1
-    user.updated_at = datetime.datetime.now(datetime.timezone.utc)
+    user.updated_at = datetime.datetime.now(datetime.UTC)
     db.commit()
     ops_bus.publish(
         component="auth",
@@ -410,22 +407,21 @@ def change_password(
 )
 def forgot_password(
     req: PasswordResetRequest,
+    request: Request,
     db: Session = Depends(get_db),
 ):
     email = req.email.strip().lower()
-    rate_key = f"forgot-password:{email}"
-    if auth_email_rate_limiter.is_rate_limited(rate_key):
+    if not auth_email_rate_limiter.allow(_request_limit_keys(request, 'forgot-password', email)):
         return MessageResponse(
-            message="If an account with this email exists, a password reset link has been dispatched.",
+            message="If eligible, check your inbox for a password reset link. Delivery is not guaranteed.",
             success=True,
         )
-    auth_email_rate_limiter.record_attempt(rate_key)
     user = db.query(UserModel).filter(UserModel.email == email).first()
 
     # Anti-enumeration safeguard: always return generic success
     if user and user.is_active:
         token = generate_verification_token()
-        token_exp = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(
+        token_exp = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
             hours=settings.PASSWORD_RESET_EXPIRE_HOURS
         )
         user.reset_token = token
@@ -435,7 +431,7 @@ def forgot_password(
         email_service.send_password_reset_email(to_email=email, token=token)
 
     return MessageResponse(
-        message="If an account with this email exists, a password reset link has been dispatched.",
+        message="If eligible, check your inbox for a password reset link. Delivery is not guaranteed.",
         success=True,
     )
 
@@ -458,16 +454,15 @@ def reset_password(
             detail="Invalid or expired password reset token.",
         )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     exp = user.reset_token_expires_at
-    if exp:
-        if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=datetime.timezone.utc)
-        if exp < now:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Password reset token has expired. Please request a new link.",
-            )
+    if exp is not None and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=datetime.UTC)
+    if exp is None or exp <= now:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset token.",
+        )
 
     is_strong, err_msg = validate_password_strength(req.new_password)
     if not is_strong:

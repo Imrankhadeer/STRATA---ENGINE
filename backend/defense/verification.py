@@ -9,23 +9,22 @@ before advancing their status to VERIFIED_ACTIVE.
 import datetime
 import logging
 import uuid
-from typing import Any, Dict, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
+from backend.defense.filter import get_defense_redis_client, ingest_containment_filter
 from backend.models import (
     ApiKey,
     DefenseActionModel,
     DefenseAuditLogModel,
 )
+from backend.ops.bus import ops_bus
 from backend.schemas.defense import (
     ActionScope,
     ActionStatus,
     ActionType,
-    PlannedResponseAction,
 )
-from backend.defense.filter import get_defense_redis_client, ingest_containment_filter
-from backend.ops.bus import ops_bus
 
 logger = logging.getLogger("cyber_engine.defense.verification")
 
@@ -59,10 +58,10 @@ class VerificationManager:
         action_type = ActionType(model.action_type)
         scope = ActionScope(model.scope)
         target_entity = model.target_entity_id
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
 
         verified = False
-        verification_details: Dict[str, Any] = {"probed_at": now.isoformat()}
+        verification_details: dict[str, Any] = {"probed_at": now.isoformat()}
 
         try:
             if action_type == ActionType.TEMPORARY_IP_BLOCK:
@@ -75,7 +74,7 @@ class VerificationManager:
                         block_key = f"ternline:{tenant_id}:defense:blocked_ips"
                         is_in_redis = bool(r.sismember(block_key, target_entity))
                     except Exception:
-                        pass
+                        logger.warning("VerificationManager: Redis blocklist probe failed", exc_info=True)
 
                 verified = is_in_memory or is_in_redis
                 verification_details.update({
@@ -95,7 +94,7 @@ class VerificationManager:
                         rl_key = f"ternline:{tenant_id}:defense:ratelimit:{target_entity}"
                         is_in_redis = r.exists(rl_key) > 0
                     except Exception:
-                        pass
+                        logger.warning("VerificationManager: Redis rate-limit probe failed", exc_info=True)
 
                 verified = is_in_memory or is_in_redis
                 verification_details.update({
@@ -151,7 +150,7 @@ class VerificationManager:
                 verification_details["method"] = "default_execution_check"
 
         except Exception as e:
-            logger.exception("VerificationManager: Probe failed with error: %s", e)
+            logger.exception("VerificationManager: Probe failed")
             verified = False
             verification_details["exception"] = str(e)
 

@@ -1,26 +1,25 @@
 import datetime
 import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from sqlalchemy import func
 
-from backend.db.session import get_db
-from backend.models import ApplicationModel, ApiKey, EventModel, Tenant
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
 from backend.core.auth import (
     AuthContext,
     Permission,
-    Role,
     generate_api_key,
     get_current_auth,
     require_permission,
 )
+from backend.db.session import get_db
+from backend.models import ApiKey, ApplicationModel, EventModel
+from backend.ops.bus import ops_bus
 from backend.schemas.apps import (
-    CreateAppRequest,
     AppResponse,
+    CreateAppRequest,
     CreateAppResponse,
 )
-from backend.ops.bus import ops_bus
 
 router = APIRouter(prefix="/api/v1/apps", tags=["Application Lifecycle & Registration"])
 
@@ -43,7 +42,7 @@ def _backfill_legacy_applications(tenant_id: str, db: Session):
     )
     for (aid,) in key_app_ids:
         if aid and aid not in existing_app_ids:
-            now = datetime.datetime.now(datetime.timezone.utc)
+            now = datetime.datetime.now(datetime.UTC)
             app = ApplicationModel(
                 id=aid,
                 tenant_id=tenant_id,
@@ -59,7 +58,7 @@ def _backfill_legacy_applications(tenant_id: str, db: Session):
     db.commit()
 
 
-@router.get("", response_model=List[AppResponse])
+@router.get("", response_model=list[AppResponse])
 def list_applications(
     auth: AuthContext = Depends(get_current_auth),
     db: Session = Depends(get_db),
@@ -75,7 +74,7 @@ def list_applications(
     )
 
     result = []
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     one_week_ago = now - datetime.timedelta(days=7)
 
     for app in apps:
@@ -105,7 +104,7 @@ def list_applications(
 
         status_str = "awaiting_telemetry"
         if last_event:
-            ts = last_event.replace(tzinfo=datetime.timezone.utc) if last_event.tzinfo is None else last_event
+            ts = last_event.replace(tzinfo=datetime.UTC) if last_event.tzinfo is None else last_event
             if ts >= one_week_ago:
                 status_str = "live_ingesting"
             else:
@@ -153,7 +152,7 @@ def register_application(
             detail=f"An application with identifier '{app_id}' already exists in this workspace.",
         )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     app = ApplicationModel(
         id=app_id,
         tenant_id=auth.tenant_id,
@@ -277,7 +276,7 @@ def delete_application(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
 
     app.is_active = False
-    app.updated_at = datetime.datetime.now(datetime.timezone.utc)
+    app.updated_at = datetime.datetime.now(datetime.UTC)
 
     # Invalidate all keys for this application
     keys = (
@@ -298,4 +297,3 @@ def delete_application(
     )
 
     return {"success": True, "message": f"Application '{app_id}' deactivated and API keys revoked."}
-

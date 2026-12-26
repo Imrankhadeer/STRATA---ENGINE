@@ -10,10 +10,8 @@ Validates:
 6. Database health & active rule gauges are included in export.
 """
 
-import pytest
-from backend.ops.metrics import metrics_registry
 from backend.ops.metrics import MetricsRegistry
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
 
 def test_prometheus_metrics_endpoints_available(client, auth_headers):

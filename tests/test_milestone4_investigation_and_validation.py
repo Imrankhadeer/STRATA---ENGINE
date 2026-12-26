@@ -13,48 +13,30 @@ Covers:
 8. Opt-in live Meta Model API test (skipped unless credentials are explicitly provided in environment).
 """
 
-import pytest
 import os
-import json
-from unittest.mock import patch, MagicMock, AsyncMock
+
+import pytest
 from pydantic import ValidationError
 
-from tests.conftest import TEST_APP_ID, RAW_TEST_API_KEY, TEST_TENANT_ID
-from backend.models import Tenant, ApiKey, DeclarativeRuleModel
 from backend.core.auth import hash_api_key
+from backend.detection.replay import ReplayValidationEngine
+from backend.investigation.adapters import MetaModelInvestigator, MockInvestigator
+from backend.investigation.evaluation_suite import build_evaluation_suite
 from backend.investigation.meta_verifier import (
+    bound_investigation_timeline,
     is_genuine_meta_model,
     sanitize_sensitive_data,
-    bound_investigation_timeline,
-    OFFICIAL_META_MODELS,
 )
-from backend.investigation.evaluation_suite import (
-    build_evaluation_suite,
-    EvaluationScenario,
-)
-from backend.investigation.quality import (
-    InvestigationQualityAuditor,
-    QualityAuditReport,
-)
-from backend.investigation.adapters import (
-    MockInvestigator,
-    MetaModelInvestigator,
-)
+from backend.investigation.quality import InvestigationQualityAuditor
+from backend.models import ApiKey, Tenant
 from backend.schemas.investigation import (
+    EvidenceCitation,
+    Hypothesis,
     InvestigationContext,
     InvestigationFinding,
-    Hypothesis,
-    EvidenceCitation,
-    CandidateDetectorRule,
 )
-from backend.schemas.rules import (
-    DeclarativeRule,
-    CrossServiceRuleParameters,
-    BruteForceRuleParameters,
-    ReplayValidationMetrics,
-)
-from backend.detection.replay import ReplayValidationEngine
-
+from backend.schemas.rules import DeclarativeRule
+from tests.conftest import TEST_TENANT_ID
 
 # ==============================================================================
 # 1. Meta Model Verification and Safeguards

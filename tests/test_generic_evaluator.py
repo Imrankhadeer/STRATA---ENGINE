@@ -16,20 +16,20 @@ Verifies:
 11. Invalid and missing event fields (fail-closed behavior).
 """
 
-import pytest
 import datetime
 import uuid
-from backend.schemas.events import CanonicalEvent, SeverityLevel
-from backend.schemas.declarative_spec import (
-    GenericDeclarativeRuleDefinition,
-    FieldCondition,
-    SequenceStage,
-    ThresholdSpec,
-)
+
 from backend.detection.generic_evaluator import (
     GenericDeclarativeEvaluator,
     _evaluate_condition,
 )
+from backend.schemas.declarative_spec import (
+    FieldCondition,
+    GenericDeclarativeRuleDefinition,
+    SequenceStage,
+    ThresholdSpec,
+)
+from backend.schemas.events import CanonicalEvent, SeverityLevel
 
 
 def _make_event(
@@ -39,11 +39,11 @@ def _make_event(
     trace_id: str = "trace-001",
     source_resource: str = "10.0.0.1",
     target_resource: str = "/api/v1/resource",
-    attributes: dict = None,
+    attributes: dict | None = None,
     delta_seconds: float = 0.0,
-    event_id: str = None,
+    event_id: str | None = None,
 ) -> CanonicalEvent:
-    base_time = datetime.datetime(2026, 10, 30, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    base_time = datetime.datetime(2026, 10, 30, 12, 0, 0, tzinfo=datetime.UTC)
     ts = base_time + datetime.timedelta(seconds=delta_seconds)
     return CanonicalEvent(
         event_id=event_id or f"evt_{uuid.uuid4().hex[:8]}",

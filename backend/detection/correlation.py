@@ -18,7 +18,6 @@ evaluated before producing a finding.
 
 import datetime
 import logging
-from typing import Dict, List, Optional, Set, Tuple, Any
 
 from backend.detection.baseline import BaseDetector, Finding
 from backend.schemas.events import CanonicalEvent
@@ -41,9 +40,15 @@ class _TraceWindow:
     window. Immutable once a finding has been emitted from this window.
     """
     __slots__ = (
-        "tenant_id", "trace_id", "first_seen", "last_seen",
-        "api_events", "worker_events", "db_events",
-        "all_event_ids", "finding_emitted",
+        "all_event_ids",
+        "api_events",
+        "db_events",
+        "finding_emitted",
+        "first_seen",
+        "last_seen",
+        "tenant_id",
+        "trace_id",
+        "worker_events",
     )
 
     def __init__(self, tenant_id: str, trace_id: str, timestamp: datetime.datetime):
@@ -51,10 +56,10 @@ class _TraceWindow:
         self.trace_id: str = trace_id
         self.first_seen: datetime.datetime = timestamp
         self.last_seen: datetime.datetime = timestamp
-        self.api_events: List[CanonicalEvent] = []
-        self.worker_events: List[CanonicalEvent] = []
-        self.db_events: List[CanonicalEvent] = []
-        self.all_event_ids: List[str] = []
+        self.api_events: list[CanonicalEvent] = []
+        self.worker_events: list[CanonicalEvent] = []
+        self.db_events: list[CanonicalEvent] = []
+        self.all_event_ids: list[str] = []
         self.finding_emitted: bool = False
 
     def add(self, event: CanonicalEvent) -> None:
@@ -62,10 +67,8 @@ class _TraceWindow:
             return
 
         ts = event.timestamp
-        if ts < self.first_seen:
-            self.first_seen = ts
-        if ts > self.last_seen:
-            self.last_seen = ts
+        self.first_seen = min(self.first_seen, ts)
+        self.last_seen = max(self.last_seen, ts)
 
         self.all_event_ids.append(event.event_id)
 
@@ -118,18 +121,18 @@ class CrossServiceExfiltrationDetector(BaseDetector):
         self.max_tracked_traces: int = max_tracked_traces
 
         # Keyed on (tenant_id, trace_id) → _TraceWindow
-        self._windows: Dict[Tuple[str, str], _TraceWindow] = {}
+        self._windows: dict[tuple[str, str], _TraceWindow] = {}
 
         # Set of (tenant_id, trace_id) for which a finding has already been emitted,
         # persisted even after the window is evicted.
-        self._emitted: Set[Tuple[str, str]] = set()
+        self._emitted: set[tuple[str, str]] = set()
 
     def reset(self) -> None:
         """Reset all tracked windows and emitted traces."""
         self._windows.clear()
         self._emitted.clear()
 
-    def evaluate(self, event: CanonicalEvent) -> Optional[Finding]:
+    def evaluate(self, event: CanonicalEvent) -> Finding | None:
         # Only process events that have a trace_id and tenant_id — correlation
         # is impossible without them.
         if not event.trace_id or not event.tenant_id:
@@ -169,7 +172,7 @@ class CrossServiceExfiltrationDetector(BaseDetector):
 
     # ----- Pattern matching -----
 
-    def _check_pattern(self, window: _TraceWindow) -> Optional[Finding]:
+    def _check_pattern(self, window: _TraceWindow) -> Finding | None:
         """
         Checks whether the accumulated events in the window satisfy the
         three-stage exfiltration pattern. Returns a Finding only when all
@@ -254,7 +257,7 @@ class CrossServiceExfiltrationDetector(BaseDetector):
             evidence=evidence,
         )
 
-    def _find_api_trigger(self, api_events: List[CanonicalEvent]) -> Optional[CanonicalEvent]:
+    def _find_api_trigger(self, api_events: list[CanonicalEvent]) -> CanonicalEvent | None:
         """Finds the first API event targeting an internal endpoint."""
         for ev in api_events:
             if ev.event_type != "http.request":
@@ -267,7 +270,7 @@ class CrossServiceExfiltrationDetector(BaseDetector):
                     return ev
         return None
 
-    def _find_worker_anomaly(self, worker_events: List[CanonicalEvent]) -> Optional[CanonicalEvent]:
+    def _find_worker_anomaly(self, worker_events: list[CanonicalEvent]) -> CanonicalEvent | None:
         """Finds a worker event flagged as anomalous."""
         for ev in worker_events:
             if ev.event_type == "worker.job_anomalous":
@@ -277,7 +280,7 @@ class CrossServiceExfiltrationDetector(BaseDetector):
                 return ev
         return None
 
-    def _find_bulk_sensitive_query(self, db_events: List[CanonicalEvent]) -> Optional[CanonicalEvent]:
+    def _find_bulk_sensitive_query(self, db_events: list[CanonicalEvent]) -> CanonicalEvent | None:
         """Finds a bulk database query against a sensitive table."""
         for ev in db_events:
             if ev.event_type != "db.bulk_query":

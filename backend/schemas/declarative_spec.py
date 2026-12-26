@@ -8,9 +8,10 @@ Enforces:
 4. Support for threshold-based and multi-stage sequence correlation.
 """
 
-from typing import List, Dict, Any, Optional, Literal, Union
-from pydantic import BaseModel, Field, field_validator, model_validator
 import re
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # Blocklist of patterns indicating dynamic code execution or script injection attempts.
 # Note: SQL keywords and shell names are deliberately NOT blocked to allow security monitoring of queries and processes.
@@ -65,11 +66,11 @@ class FieldCondition(BaseModel):
         ...,
         description="Deterministic comparison operator from allowlist",
     )
-    value: Optional[Union[str, int, float, bool]] = Field(
+    value: str | int | float | bool | None = Field(
         default=None,
         description="Comparison scalar value",
     )
-    values: Optional[List[Union[str, int, float]]] = Field(
+    values: list[str | int | float] | None = Field(
         default=None,
         max_length=200,
         description="List of values for set operations like 'in', 'not_in', 'starts_with_any'",
@@ -86,7 +87,7 @@ class FieldCondition(BaseModel):
 
     @field_validator("values")
     @classmethod
-    def sanitize_values_list(cls, items: Optional[List[Any]]) -> Optional[List[Any]]:
+    def sanitize_values_list(cls, items: list[Any] | None) -> list[Any] | None:
         if items is None:
             return None
         for item in items:
@@ -101,9 +102,8 @@ class FieldCondition(BaseModel):
         if self.operator in ("in", "not_in", "starts_with_any"):
             if not self.values or len(self.values) == 0:
                 raise ValueError(f"Operator '{self.operator}' requires a non-empty 'values' list")
-        elif self.operator not in ("exists", "is_true", "is_false"):
-            if self.value is None:
-                raise ValueError(f"Operator '{self.operator}' requires a 'value'")
+        elif self.operator not in ("exists", "is_true", "is_false") and self.value is None:
+            raise ValueError(f"Operator '{self.operator}' requires a 'value'")
         return self
 
 
@@ -118,12 +118,12 @@ class SequenceStage(BaseModel):
         pattern=r"^[a-zA-Z0-9_\-]+$",
         description="Unique identifier for the sequence stage, e.g. 'api_trigger', 'worker_anomaly'",
     )
-    service_id: Optional[str] = Field(
+    service_id: str | None = Field(
         default=None,
         max_length=64,
         description="Optional service restriction for this stage",
     )
-    conditions: List[FieldCondition] = Field(
+    conditions: list[FieldCondition] = Field(
         default_factory=list,
         max_length=20,
         description="Field conditions that match for this stage",
@@ -142,7 +142,7 @@ class ThresholdSpec(BaseModel):
         default="count",
         description="Metric being thresholded",
     )
-    metric_field: Optional[str] = Field(
+    metric_field: str | None = Field(
         default=None,
         max_length=64,
         description="Field to sum or aggregate when metric is 'attribute_sum' or 'attribute_max'",
@@ -151,7 +151,7 @@ class ThresholdSpec(BaseModel):
         default="gte",
         description="Comparison operator for threshold",
     )
-    value: Union[int, float] = Field(
+    value: int | float = Field(
         ...,
         description="Numerical threshold value",
     )
@@ -166,7 +166,7 @@ class GenericDeclarativeRuleDefinition(BaseModel):
         ...,
         description="Detection architecture: 'threshold' for counter bursts, 'sequence' for multi-stage traces",
     )
-    group_by: List[SupportedGroupByField] = Field(
+    group_by: list[SupportedGroupByField] = Field(
         default_factory=lambda: ["tenant_id", "trace_id"],
         min_length=1,
         max_length=4,
@@ -182,27 +182,27 @@ class GenericDeclarativeRuleDefinition(BaseModel):
         default="high",
         description="Default severity rating for findings produced by this rule",
     )
-    evaluation_target_detector: Optional[Literal[
+    evaluation_target_detector: Literal[
         "detector.auth.failed_threshold",
         "detector.cross_service.exfiltration",
-    ]] = Field(
+    ] | None = Field(
         default=None,
         description="Optional benchmark family used to evaluate a promoted generic rule against matching attack scenarios",
     )
 
     # Threshold-specific configuration
-    conditions: Optional[List[FieldCondition]] = Field(
+    conditions: list[FieldCondition] | None = Field(
         default=None,
         max_length=20,
         description="Filter conditions matching candidate events (for 'threshold' rules)",
     )
-    threshold: Optional[ThresholdSpec] = Field(
+    threshold: ThresholdSpec | None = Field(
         default=None,
         description="Threshold trigger criteria (for 'threshold' rules)",
     )
 
     # Sequence-specific configuration
-    sequence_stages: Optional[List[SequenceStage]] = Field(
+    sequence_stages: list[SequenceStage] | None = Field(
         default=None,
         max_length=10,
         description="Ordered stages required to satisfy cross-service correlation (for 'sequence' rules)",
@@ -217,9 +217,8 @@ class GenericDeclarativeRuleDefinition(BaseModel):
         if self.rule_type == "threshold":
             if not self.threshold:
                 raise ValueError("Rule type 'threshold' requires a 'threshold' specification")
-        elif self.rule_type == "sequence":
-            if not self.sequence_stages or len(self.sequence_stages) < 2:
-                raise ValueError("Rule type 'sequence' requires at least 2 'sequence_stages'")
+        elif self.rule_type == "sequence" and (not self.sequence_stages or len(self.sequence_stages) < 2):
+            raise ValueError("Rule type 'sequence' requires at least 2 'sequence_stages'")
         return self
 
 

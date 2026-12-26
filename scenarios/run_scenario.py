@@ -1,5 +1,4 @@
 import logging
-import os
 import sys
 import uuid
 from pathlib import Path
@@ -18,8 +17,8 @@ except ImportError:
 
 from scenarios.synthetic_services import (
     ApiServiceSimulator,
+    DatabaseServiceSimulator,
     WorkerServiceSimulator,
-    DatabaseServiceSimulator
 )
 
 logging.basicConfig(level=logging.INFO)

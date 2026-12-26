@@ -6,20 +6,20 @@ causes 100% false negative evasion for both threshold and sequence detection rul
 because correlation state is process-local in memory.
 """
 
-import sys
-import os
 import datetime
 import multiprocessing
-from typing import List, Dict, Any
+import os
+import sys
+from typing import Any
 
 # Ensure project root in sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
 from backend.schemas.declarative_spec import (
     LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
     LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
 )
-from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
 from backend.schemas.events import CanonicalEvent
 
 
@@ -40,7 +40,7 @@ def worker_main(worker_id: int, event_queue: multiprocessing.Queue, result_queue
         spec=LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
     )
 
-    findings: List[Dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
 
     while True:
         event_dict = event_queue.get()
@@ -70,7 +70,7 @@ def run_reproduction():
     p1.start()
     p2.start()
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
 
     # 1. Threshold Test: 8 login failures (Threshold is 5).
     # Distributed round-robin across Worker 1 and Worker 2 (4 attempts each).
@@ -143,13 +143,13 @@ def run_reproduction():
     q1.put(None)
     q2.put(None)
 
-    w1_id, w1_findings = res_q.get(timeout=10)
-    w2_id, w2_findings = res_q.get(timeout=10)
+    _w1_id, w1_findings = res_q.get(timeout=10)
+    _w2_id, w2_findings = res_q.get(timeout=10)
     p1.join()
     p2.join()
 
     total_findings = len(w1_findings) + len(w2_findings)
-    print(f"REPRODUCTION RESULTS:")
+    print("REPRODUCTION RESULTS:")
     print(f"Worker 1 findings: {len(w1_findings)}")
     print(f"Worker 2 findings: {len(w2_findings)}")
     print(f"Total findings emitted across 2 workers: {total_findings} (EXPECTED in single-process: 2)")

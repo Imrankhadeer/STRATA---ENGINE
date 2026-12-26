@@ -13,11 +13,13 @@ Responsibilities:
 """
 
 import logging
-import time
 import threading
+import time
 from collections import defaultdict
-from typing import Any, Optional, Set, Dict, Tuple
+from typing import Any
+
 from fastapi import HTTPException, status
+
 from backend.config import settings
 from backend.ops.bus import ops_bus
 from backend.ops.metrics import metrics_registry
@@ -32,7 +34,7 @@ _REDIS_CHECK_COOLDOWN: float = 5.0
 _redis_check_lock = threading.Lock()
 
 
-def get_defense_redis_client() -> Optional[Any]:
+def get_defense_redis_client() -> Any | None:
     global _redis_pool, _redis_available, _last_redis_check, _redis_degraded_alert_published
     redis_url = getattr(settings, "REDIS_URL", None)
     if not redis_url:
@@ -72,16 +74,16 @@ def get_defense_redis_client() -> Optional[Any]:
                         message="Containment Redis connectivity restored; active defense containment is operating normally",
                     )
                     metrics_registry.record_event(tenant_id="system", service_id="defense", status="redis_recovered")
-                except Exception as ex:
-                    logger.debug("Failed publishing ops alert for redis recovery: %s", ex)
+                except Exception:
+                    logger.debug("Failed publishing ops alert for redis recovery", exc_info=True)
         return client
     except Exception as e:
         mark_redis_failure(e)
-        logger.debug("Redis unreachable for defense filter, backing off: %s", e)
+        logger.debug("Redis unreachable for defense filter, backing off", exc_info=True)
         return None
 
 
-def mark_redis_failure(error: Optional[Any] = None):
+def mark_redis_failure(error: Any | None = None):
     global _redis_available, _last_redis_check, _redis_degraded_alert_published
     now = time.time()
     should_publish = False
@@ -102,8 +104,8 @@ def mark_redis_failure(error: Optional[Any] = None):
                 metadata={"error": err_str, "fail_open": True},
             )
             metrics_registry.record_event(tenant_id="system", service_id="defense", status="redis_degraded")
-        except Exception as ex:
-            logger.debug("Failed publishing ops alert for redis degradation: %s", ex)
+        except Exception:
+            logger.debug("Failed publishing ops alert for redis degradation", exc_info=True)
 
 
 def mark_redis_recovered():
@@ -125,8 +127,8 @@ def mark_redis_recovered():
                 message="Containment Redis connectivity restored; active defense containment is operating normally",
             )
             metrics_registry.record_event(tenant_id="system", service_id="defense", status="redis_recovered")
-        except Exception as ex:
-            logger.debug("Failed publishing ops alert for redis recovery: %s", ex)
+        except Exception:
+            logger.debug("Failed publishing ops alert for redis recovery", exc_info=True)
 
 
 class IngestContainmentFilter:
@@ -135,16 +137,16 @@ class IngestContainmentFilter:
     Falls back to thread-safe in-memory containment in development/test when Redis is unconfigured or unavailable.
     """
 
-    def __init__(self, redis_client: Optional[Any] = None):
+    def __init__(self, redis_client: Any | None = None):
         self._redis = redis_client
         self._lock = threading.RLock()
         # tenant_id -> set of blocked IP strings
-        self._in_memory_blocked_ips: Dict[str, Set[str]] = defaultdict(set)
+        self._in_memory_blocked_ips: dict[str, set[str]] = defaultdict(set)
         # (tenant_id, entity_id) -> (remaining_count, expiry_timestamp)
-        self._in_memory_rate_limits: Dict[Tuple[str, str], Tuple[int, float]] = {}
+        self._in_memory_rate_limits: dict[tuple[str, str], tuple[int, float]] = {}
 
     @property
-    def redis(self) -> Optional[Any]:
+    def redis(self) -> Any | None:
         if self._redis is not None:
             return self._redis
         return get_defense_redis_client()
@@ -152,7 +154,6 @@ class IngestContainmentFilter:
     @property
     def is_degraded(self) -> bool:
         """Returns True if the Redis containment state store is unavailable/degraded."""
-        global _redis_available
         if self._redis is not None:
             return False
         return not _redis_available
@@ -173,7 +174,7 @@ class IngestContainmentFilter:
             expires_at = time.time() + ttl_seconds
             self._in_memory_rate_limits[(tenant_id, entity_id.strip())] = (quota, expires_at)
 
-    def clear(self, tenant_id: Optional[str] = None) -> None:
+    def clear(self, tenant_id: str | None = None) -> None:
         """Clears in-memory containment state."""
         global _redis_degraded_alert_published
         with self._lock:
@@ -191,8 +192,8 @@ class IngestContainmentFilter:
     def check_containment(
         self,
         tenant_id: str,
-        client_ip: Optional[str] = None,
-        entity_id: Optional[str] = None,
+        client_ip: str | None = None,
+        entity_id: str | None = None,
     ) -> None:
         """
         Inspects active Redis containment state.
@@ -223,7 +224,7 @@ class IngestContainmentFilter:
                     # Enforce Decision 2: Redis failures must NOT deny legitimate traffic
                     mark_redis_failure(e)
                     logger.warning(
-                        "Redis infrastructure failure during IP block check (failing open safely): %s", e
+                        "Redis infrastructure failure during IP block check (failing open safely)", exc_info=True
                     )
 
             # 2. Check Temporary Rate Limit Containment via Redis
@@ -257,7 +258,7 @@ class IngestContainmentFilter:
                 except Exception as e:
                     mark_redis_failure(e)
                     logger.warning(
-                        "Redis infrastructure failure during rate limit check (failing open safely): %s", e
+                        "Redis infrastructure failure during rate limit check (failing open safely)", exc_info=True
                     )
             return
 

@@ -15,46 +15,32 @@ Tests:
 7. Unsuppressed native fallback on declarative correlation failure.
 """
 
-import pytest
 import datetime
-import uuid
-import threading
 import multiprocessing
-from typing import List, Dict, Any
-from unittest.mock import patch, MagicMock
+import threading
+import uuid
+from unittest.mock import patch
 
 import fakeredis
+import pytest
 from fakeredis import TcpFakeServer
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
 
-from backend.main import app
-from backend.config import settings
-from backend.db.session import get_db
-from backend.models import EventModel, SecurityFinding, DeclarativeRuleModel
-from backend.schemas.events import CanonicalEvent, IngestResponse
-from backend.schemas.rules import DeclarativeRule
-from backend.schemas.declarative_spec import (
-    GenericDeclarativeRuleDefinition,
-    ThresholdSpec,
-    SequenceStage,
-    FieldCondition,
-    LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
-    LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
-)
+from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
+from backend.detection.registry import runtime_rule_registry
+from backend.detection.replay import ReplayValidationEngine
 from backend.detection.state_store import (
     InMemoryCorrelationStateStore,
     RedisCorrelationStateStore,
     RedisStateError,
-    DEFAULT_MAX_GROUPS_PER_TENANT,
-    DEFAULT_MAX_EVENTS_PER_THRESHOLD_GROUP,
-    DEFAULT_MAX_CANDIDATES_PER_STAGE,
 )
-from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
-from backend.detection.replay import ReplayValidationEngine
-from backend.detection.registry import runtime_rule_registry
+from backend.models import DeclarativeRuleModel, EventModel
 from backend.ops.bus import ops_bus
-
+from backend.schemas.declarative_spec import (
+    LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
+    LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
+)
+from backend.schemas.events import CanonicalEvent
+from backend.schemas.rules import DeclarativeRule
 
 # -----------------------------------------------------------------------------
 # Fixtures
@@ -95,7 +81,7 @@ def test_multiple_candidates_per_stage_preserved(store_type, redis_store):
         state_store=store,
     )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     trace = f"trc-multi-cand-{store_type}"
 
     # Stage 1: Send TWO distinct candidate events for stage 1 (both match api-service)
@@ -194,7 +180,7 @@ def test_multiprocess_multi_candidate_sequence(fake_redis_server):
     p1.start()
     p2.start()
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     trace = "trc-mp-cand-cross-worker"
 
     # Stage 1 - Candidate A sent to Worker 1
@@ -235,8 +221,8 @@ def test_multiprocess_multi_candidate_sequence(fake_redis_server):
     q1.put(None)
     q2.put(None)
 
-    w1_id, w1_findings = res_q.get(timeout=20)
-    w2_id, w2_findings = res_q.get(timeout=20)
+    _w1_id, w1_findings = res_q.get(timeout=20)
+    _w2_id, w2_findings = res_q.get(timeout=20)
     p1.join(timeout=5)
     p2.join(timeout=5)
 
@@ -275,7 +261,7 @@ def test_resource_limit_max_groups_per_tenant(store_type):
         state_store=store,
     )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
 
     # Create 3 unique groups (IPs) for tenant-alpha
     for i in range(3):
@@ -316,7 +302,7 @@ def test_resource_limit_max_candidates_per_stage(store_type):
         state_store=store,
     )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     trace = f"trc-bound-cand-{store_type}"
 
     # Send 4 candidate events for Stage 1 (limit is 2)
@@ -360,7 +346,7 @@ def test_resource_limit_max_candidates_per_stage(store_type):
 
 def test_production_fails_fast_on_redis_failure():
     """
-    Verifies that when ENVIRONMENT='production' or REDIS_REQUIRED=True,
+    Verifies that when Redis is required in production,
     a failed Redis connection raises RuntimeError instead of silently falling back to in-memory.
     """
     engine = ReplayValidationEngine()
@@ -375,12 +361,14 @@ def test_production_fails_fast_on_redis_failure():
         parameters=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC.model_dump(),
     )
 
-    with patch("backend.config.settings.ENVIRONMENT", "production"):
-        with patch("backend.config.settings.REDIS_URL", "redis://invalid-non-existent-host:6379/0"):
-            with pytest.raises(RuntimeError) as exc_info:
-                engine.instantiate_detector(rule)
+    with (
+        patch.multiple("backend.config.settings", ENVIRONMENT="production", REDIS_REQUIRED=True),
+        patch("backend.config.settings.REDIS_URL", "redis://invalid-non-existent-host:6379/0"),
+    ):
+        with pytest.raises(RuntimeError) as exc_info:
+            engine.instantiate_detector(rule)
 
-            assert "Fatal: Failed initializing required RedisCorrelationStateStore in production" in str(exc_info.value)
+        assert "Fatal: Failed initializing required RedisCorrelationStateStore in production" in str(exc_info.value)
 
 
 def test_development_allows_in_memory_when_redis_unconfigured():
@@ -400,12 +388,14 @@ def test_development_allows_in_memory_when_redis_unconfigured():
         parameters=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC.model_dump(),
     )
 
-    with patch("backend.config.settings.ENVIRONMENT", "development"):
-        with patch("backend.config.settings.REDIS_REQUIRED", False):
-            with patch("backend.config.settings.REDIS_URL", None):
-                detector = engine.instantiate_detector(rule)
-                assert detector is not None
-                assert isinstance(detector.state_store, InMemoryCorrelationStateStore)
+    with (
+        patch("backend.config.settings.ENVIRONMENT", "development"),
+        patch("backend.config.settings.REDIS_REQUIRED", False),
+        patch("backend.config.settings.REDIS_URL", None),
+    ):
+        detector = engine.instantiate_detector(rule)
+        assert detector is not None
+        assert isinstance(detector.state_store, InMemoryCorrelationStateStore)
 
 
 # -----------------------------------------------------------------------------
@@ -430,7 +420,7 @@ def test_ingestion_reports_degraded_correlation_while_preserving_telemetry(clien
         description="Threshold",
         parameters=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC.model_dump(),
         status="active",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db_session.add(rule_model)
     db_session.commit()
@@ -448,7 +438,7 @@ def test_ingestion_reports_degraded_correlation_while_preserving_telemetry(clien
     payload = {
         "event_id": ev_id,
         "schema_version": "1.0.0",
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
         "app_id": "payments-api",
         "service_id": "api-service",
         "event_type": "auth.login_failed",

@@ -16,9 +16,10 @@ import logging
 import re
 import threading
 import uuid
-from typing import Any, Dict, List, Optional, Tuple, Union
-from sqlalchemy.orm import Session
+from typing import Any
+
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from backend.models import (
     DefenseActionModel,
@@ -71,8 +72,8 @@ class ResponsePlanner:
     def plan_from_finding(
         self,
         finding: SecurityFinding,
-        context: Optional[Union[InvestigationFinding, Dict[str, Any]]] = None,
-    ) -> List[PlannedResponseAction]:
+        context: InvestigationFinding | dict[str, Any] | None = None,
+    ) -> list[PlannedResponseAction]:
         """
         Main entrypoint: Transforms a SecurityFinding and optional investigation context
         into durably stored, deduplicated PlannedResponseActions.
@@ -86,7 +87,7 @@ class ResponsePlanner:
         policy_mode = self._get_tenant_protection_mode(tenant_id)
 
         # 2. Extract and normalize candidates from investigation context or finding heuristics
-        candidates: List[CandidateResponseAction] = []
+        candidates: list[CandidateResponseAction] = []
         if context:
             candidates.extend(self._extract_from_context(finding, context))
 
@@ -95,7 +96,7 @@ class ResponsePlanner:
             candidates.extend(self._extract_from_finding_heuristics(finding))
 
         # 3. Filter invalid, protected, or unsupported candidates
-        valid_candidates: List[CandidateResponseAction] = []
+        valid_candidates: list[CandidateResponseAction] = []
         for cand in candidates:
             if self._is_valid_candidate(cand):
                 valid_candidates.append(cand)
@@ -106,7 +107,7 @@ class ResponsePlanner:
                 )
 
         # 4. Atomically persist or coalesce each valid candidate under tenant lock
-        planned_actions: List[PlannedResponseAction] = []
+        planned_actions: list[PlannedResponseAction] = []
         with self._lock:
             for cand in valid_candidates:
                 action = self._persist_or_coalesce_action(finding, cand, policy_mode)
@@ -141,20 +142,18 @@ class ResponsePlanner:
         if target in PROTECTED_ENTITIES:
             return False
         # Prevent shell / script injection in entity parameters or target
-        if any(c in target for c in (";", "|", "&", "$", "`", "\n", "\r")):
-            return False
-        return True
+        return not any(c in target for c in (";", "|", "&", "$", "`", "\n", "\r"))
 
     def _extract_from_context(
         self,
         finding: SecurityFinding,
-        context: Union[InvestigationFinding, Dict[str, Any]],
-    ) -> List[CandidateResponseAction]:
+        context: InvestigationFinding | dict[str, Any],
+    ) -> list[CandidateResponseAction]:
         """
         Normalizes recommendations from Deep Track investigation reports.
         """
-        candidates: List[CandidateResponseAction] = []
-        raw_recs: List[Any] = []
+        candidates: list[CandidateResponseAction] = []
+        raw_recs: list[Any] = []
 
         if isinstance(context, InvestigationFinding):
             raw_recs = context.recommended_mitigations or []
@@ -170,14 +169,13 @@ class ResponsePlanner:
 
     def normalize_recommendation(
         self,
-        rec: Union[str, Dict[str, Any]],
+        rec: str | dict[str, Any],
         finding: SecurityFinding,
-    ) -> Optional[CandidateResponseAction]:
+    ) -> CandidateResponseAction | None:
         """
         Parses structured dictionary or unstructured natural language recommendation
         into a strongly-typed CandidateResponseAction.
         """
-        tenant_id = finding.tenant_id
         finding_id = finding.finding_id
 
         # Case A: Structured Dictionary
@@ -287,11 +285,11 @@ class ResponsePlanner:
 
     def _extract_from_finding_heuristics(
         self, finding: SecurityFinding
-    ) -> List[CandidateResponseAction]:
+    ) -> list[CandidateResponseAction]:
         """
         Derives baseline response candidates directly from SecurityFinding detector metadata.
         """
-        candidates: List[CandidateResponseAction] = []
+        candidates: list[CandidateResponseAction] = []
         det = (finding.detector_id or "").lower()
         ev = finding.evidence or {}
 
@@ -304,21 +302,24 @@ class ResponsePlanner:
                     break
 
         # Brute force or password spray -> Temporary IP block
-        if "brute_force" in det or "password_spray" in det:
-            if client_ip and self._is_valid_candidate_target(client_ip):
-                candidates.append(
-                    CandidateResponseAction(
-                        action_type=ActionType.TEMPORARY_IP_BLOCK,
-                        scope=ActionScope.TERNLINE_INGEST,
-                        credential_authority=None,
-                        target_entity_type=TargetEntityType.IP_ADDRESS,
-                        target_entity_id=str(client_ip).strip(),
-                        parameters={"block_duration_minutes": 30},
-                        ttl_seconds=1800,
-                        rationale=f"Automated defense proposal: excessive authentication failures ({finding.title})",
-                        finding_id=finding.finding_id,
-                    )
+        if (
+            ("brute_force" in det or "password_spray" in det)
+            and client_ip
+            and self._is_valid_candidate_target(client_ip)
+        ):
+            candidates.append(
+                CandidateResponseAction(
+                    action_type=ActionType.TEMPORARY_IP_BLOCK,
+                    scope=ActionScope.TERNLINE_INGEST,
+                    credential_authority=None,
+                    target_entity_type=TargetEntityType.IP_ADDRESS,
+                    target_entity_id=str(client_ip).strip(),
+                    parameters={"block_duration_minutes": 30},
+                    ttl_seconds=1800,
+                    rationale=f"Automated defense proposal: excessive authentication failures ({finding.title})",
+                    finding_id=finding.finding_id,
                 )
+            )
 
         # Exfiltration or credential abuse -> API Key Revocation or Rate Limit
         if "exfiltration" in det or "credential_abuse" in det:
@@ -364,7 +365,7 @@ class ResponsePlanner:
             parameters=cand.parameters,
         )
 
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
 
         # 1. Check for existing active or pending action with identical fingerprint in this tenant
         existing = (

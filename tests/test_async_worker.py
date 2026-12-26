@@ -8,13 +8,10 @@ Validates:
 4. Seamless synchronous fallback when async queue connection is not available.
 """
 
-import pytest
 import fakeredis
-from unittest.mock import patch
 
 from backend.detection.worker import TelemetryWorker
-from backend.models import SecurityFinding
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID, RAW_TEST_API_KEY
+from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
 
 def test_telemetry_worker_enqueue_and_process(db_session):
@@ -75,6 +72,9 @@ def test_async_ingestion_mode_queues_and_processes(client, auth_headers, db_sess
 
     # Patch redis.Redis.from_url to return our fake_redis instance
     monkeypatch.setattr("redis.Redis.from_url", lambda *args, **kwargs: fake_redis)
+    monkeypatch.setattr("backend.api.ingest._rate_limit_redis_client", None)
+    # Queue integration is under test here; token-bucket Lua has separate coverage.
+    monkeypatch.setattr(fake_redis, "eval", lambda *args, **kwargs: 1)
     monkeypatch.setattr("backend.api.ingest.settings.ASYNC_INGESTION_ENABLED", True)
     monkeypatch.setattr("backend.api.ingest.settings.ASYNC_QUEUE_KEY", queue_name)
     monkeypatch.setattr("backend.api.ingest.settings.REDIS_URL", "redis://localhost:6379/0")

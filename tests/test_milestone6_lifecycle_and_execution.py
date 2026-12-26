@@ -16,24 +16,28 @@ Proves:
 12. Duplicate investigation requests do not cause unnecessary repeated model calls.
 """
 
-import pytest
 import datetime
 import uuid
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from backend.models import DeclarativeRuleModel, SecurityFinding, Tenant, ApiKey, EventModel
 from backend.core.auth import hash_api_key
-from backend.schemas.investigation import (
-    InvestigationFinding,
-    Hypothesis,
-    CandidateDetectorRule,
-    EvidenceCitation,
+from backend.models import (
+    ApiKey,
+    DeclarativeRuleModel,
+    EventModel,
+    SecurityFinding,
+    Tenant,
 )
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+from backend.schemas.investigation import (
+    EvidenceCitation,
+    Hypothesis,
+    InvestigationFinding,
+)
+from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
 
 def _make_cross_service_payloads(trace_id: str, app_id: str = TEST_APP_ID):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     return [
         {
             "event_id": f"ev-api-{uuid.uuid4().hex[:8]}",
@@ -95,7 +99,7 @@ def test_proposed_rule_cannot_execute(client, auth_headers):
             json={
                 "event_id": f"ev-fail-{i}-{uuid.uuid4().hex[:6]}",
                 "schema_version": "1.0.0",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
                 "app_id": TEST_APP_ID,
                 "service_id": "api-service",
                 "event_type": "auth.login_failed",
@@ -172,7 +176,7 @@ def test_approved_inactive_rule_cannot_execute(client, auth_headers):
             json={
                 "event_id": f"ev-app-{i}-{uuid.uuid4().hex[:6]}",
                 "schema_version": "1.0.0",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
                 "app_id": TEST_APP_ID,
                 "service_id": "api-service",
                 "event_type": "auth.login_failed",
@@ -217,7 +221,7 @@ def test_active_rule_execution_and_attribution(client, auth_headers):
         json={
             "event_id": f"ev-norm-{uuid.uuid4().hex[:6]}",
             "schema_version": "1.0.0",
-            "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
             "app_id": TEST_APP_ID,
             "service_id": "api-service",
             "event_type": "auth.login_success",
@@ -237,7 +241,7 @@ def test_active_rule_execution_and_attribution(client, auth_headers):
             json={
                 "event_id": f"ev-act-{i}-{uuid.uuid4().hex[:6]}",
                 "schema_version": "1.0.0",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
                 "app_id": TEST_APP_ID,
                 "service_id": "api-service",
                 "event_type": "auth.login_failed",
@@ -326,7 +330,7 @@ def test_disabled_and_rolled_back_rule_stops_executing(client, auth_headers):
             json={
                 "event_id": f"ev-dis-{i}-{uuid.uuid4().hex[:6]}",
                 "schema_version": "1.0.0",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
                 "app_id": TEST_APP_ID,
                 "service_id": "api-service",
                 "event_type": "auth.login_failed",
@@ -387,7 +391,7 @@ def test_cross_tenant_rules_isolation(client, auth_headers, db_session):
         description="Fires on beta tenant only",
         parameters={"failure_threshold": 2, "window_seconds": 60.0},
         status="active",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db_session.add_all([beta_key, beta_rule])
     db_session.commit()
@@ -400,7 +404,7 @@ def test_cross_tenant_rules_isolation(client, auth_headers, db_session):
             json={
                 "event_id": f"ev-iso-{i}-{uuid.uuid4().hex[:6]}",
                 "schema_version": "1.0.0",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
                 "app_id": TEST_APP_ID,
                 "service_id": "api-service",
                 "event_type": "auth.login_failed",
@@ -429,7 +433,7 @@ def test_native_detection_still_works(client, auth_headers):
             json={
                 "event_id": f"ev-native-{i}-{uuid.uuid4().hex[:6]}",
                 "schema_version": "1.0.0",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
                 "app_id": TEST_APP_ID,
                 "service_id": "api-service",
                 "event_type": "auth.login_failed",
@@ -459,7 +463,7 @@ def test_invalid_investigation_citations_rejected(client, auth_headers, db_sessi
         description="Finding for citation test",
         evidence={},
         status="open",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db_session.add(finding)
     db_session.commit()
@@ -518,10 +522,10 @@ def test_duplicate_investigation_requests_reused(client, auth_headers, db_sessio
         description="Check cached report reuse",
         evidence={},
         status="open",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     # Also seed valid event so context assembly succeeds
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     ev = EventModel(
         event_id="ev-real-001",
         schema_version="1.0.0",
@@ -617,7 +621,7 @@ def test_detector_state_duplicate_events_ignored(client, auth_headers):
     payload = {
         "event_id": event_id,
         "schema_version": "1.0.0",
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
         "app_id": TEST_APP_ID,
         "service_id": "api-service",
         "event_type": "auth.login_failed",

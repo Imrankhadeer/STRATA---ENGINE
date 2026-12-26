@@ -1,10 +1,11 @@
 import logging
-import threading
 import queue
-import time
 import random
-from typing import Any, Dict, Optional, List
+import threading
+import time
 from dataclasses import dataclass
+from typing import Any
+
 import httpx
 
 from .events import Event
@@ -15,17 +16,14 @@ logger = logging.getLogger("cyber_engine.sdk")
 
 class CyberEngineError(Exception):
     """Base exception for CYBER ENGINE SDK errors."""
-    pass
 
 
 class IngestError(CyberEngineError):
     """Raised when ingestion fails or returns an error response."""
-    pass
 
 
 class NetworkTimeoutError(CyberEngineError):
     """Raised on endpoint timeout."""
-    pass
 
 
 @dataclass
@@ -33,7 +31,7 @@ class IngestResult:
     accepted: int
     rejected: int
     duplicates: int
-    event_ids: List[str]
+    event_ids: list[str]
     success: bool
 
 
@@ -47,7 +45,7 @@ class CyberEngine:
         self,
         api_key: str,
         app: str,
-        service: Optional[str] = None,
+        service: str | None = None,
         endpoint: str = "https://ternline.vercel.app",
         timeout_seconds: float = 5.0,
         buffered: bool = False,
@@ -104,14 +102,14 @@ class CyberEngine:
     def emit(
         self,
         event_type: str,
-        attributes: Optional[Dict[str, Any]] = None,
+        attributes: dict[str, Any] | None = None,
         severity: str = "info",
-        source_resource: Optional[str] = None,
-        target_resource: Optional[str] = None,
-        trace_id: Optional[str] = None,
-        request_id: Optional[str] = None,
-        service: Optional[str] = None,
-        provenance: Optional[Dict[str, Any]] = None,
+        source_resource: str | None = None,
+        target_resource: str | None = None,
+        trace_id: str | None = None,
+        request_id: str | None = None,
+        service: str | None = None,
+        provenance: dict[str, Any] | None = None,
     ) -> IngestResult:
         """
         Emits a security event to CYBER ENGINE.
@@ -189,7 +187,7 @@ class CyberEngine:
         if not self.buffered or not self._queue:
             return
 
-        batch: List[Event] = []
+        batch: list[Event] = []
         while not self._queue.empty() and len(batch) < self.max_batch_size:
             try:
                 item = self._queue.get_nowait()
@@ -202,7 +200,7 @@ class CyberEngine:
             for _ in batch:
                 self._queue.task_done()
 
-    def _send_batch(self, events: List[Event]) -> None:
+    def _send_batch(self, events: list[Event]) -> None:
         payload = {"events": [e.to_dict(auto_sanitize=self.auto_sanitize) for e in events]}
         for attempt in range(self.max_retries):
             try:
@@ -214,7 +212,7 @@ class CyberEngine:
                     return
                 # Server error: retry with backoff
                 time.sleep(0.1 * (2 ** attempt) + random.uniform(0.01, 0.05))
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Retry unexpected transport failures too.
                 time.sleep(0.1 * (2 ** attempt) + random.uniform(0.01, 0.05))
                 if attempt == self.max_retries - 1:
                     logger.error("Error during background batch flush after %d attempts: %s", self.max_retries, str(e))
@@ -224,7 +222,7 @@ class CyberEngine:
             time.sleep(self.flush_interval_seconds)
             try:
                 self.flush()
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Keep the background flusher running.
                 logger.error("Error in buffer flush loop: %s", str(e))
 
     def close(self) -> None:
@@ -234,7 +232,7 @@ class CyberEngine:
             try:
                 while not self._queue.empty():
                     self.flush()
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Still close the client if draining fails.
                 logger.warning("Error draining queue on close: %s", str(e))
         self._client.close()
 

@@ -1,6 +1,6 @@
 import datetime
-from typing import Optional, List
-from pydantic import BaseModel, Field, EmailStr
+
+from pydantic import BaseModel, EmailStr, Field
 
 
 class WorkspaceInfo(BaseModel):
@@ -23,7 +23,7 @@ class SwitchWorkspaceRequest(BaseModel):
 class WorkspaceMemberInfo(BaseModel):
     user_id: str
     email: str
-    full_name: Optional[str] = None
+    full_name: str | None = None
     role: str
     is_active: bool
     joined_at: datetime.datetime
@@ -40,4 +40,3 @@ class UpdateWorkspaceMemberRoleRequest(BaseModel):
 
 class UpdateWorkspaceRequest(BaseModel):
     name: str = Field(min_length=2, max_length=128)
-

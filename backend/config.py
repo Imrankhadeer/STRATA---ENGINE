@@ -1,6 +1,5 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
-from typing import Optional
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -26,7 +25,7 @@ class Settings(BaseSettings):
                 "SQLite is prohibited in Ternline. DATABASE_URL must be a valid PostgreSQL connection string "
                 "(e.g. postgresql+psycopg2://user:password@host:port/dbname)."
             )
-        if not (v.startswith("postgresql://") or v.startswith("postgresql+") or v.startswith("postgres://")):
+        if not v.startswith(("postgresql://", "postgresql+", "postgres://")):
             raise ValueError(
                 f"Unsupported database scheme in DATABASE_URL: {v}. Ternline requires PostgreSQL."
             )
@@ -48,13 +47,13 @@ class Settings(BaseSettings):
     WORKERS: int = 1
 
     # Distributed Correlation State Configuration
-    REDIS_URL: Optional[str] = Field(default=None, description="Redis connection URL (e.g. redis://localhost:6379/0)")
+    REDIS_URL: str | None = Field(default=None, description="Redis connection URL (e.g. redis://localhost:6379/0)")
     REDIS_REQUIRED: bool = Field(default=False, description="Require Redis for distributed state; fails startup if unavailable in production")
     REDIS_STATE_TIMEOUT_MS: int = Field(default=500, description="Redis operation timeout in milliseconds")
     REDIS_MAX_CONNECTIONS: int = Field(default=50, description="Max Redis connection pool size")
 
     # Production Bootstrap Configuration
-    INITIAL_ADMIN_API_KEY: Optional[str] = Field(
+    INITIAL_ADMIN_API_KEY: str | None = Field(
         default=None,
         description="Secure initial administrative API key provisioned on first startup in production"
     )
@@ -76,14 +75,14 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = Field(default="http://localhost:8000", description="Base URL of frontend (e.g. https://ternline.vercel.app)")
     
     # Email Delivery Configuration (AWS SES / SMTP)
-    SMTP_HOST: Optional[str] = Field(default=None, description="SMTP server host")
+    SMTP_HOST: str | None = Field(default=None, description="SMTP server host")
     SMTP_PORT: int = Field(default=587, description="SMTP server port")
-    SMTP_USER: Optional[str] = Field(default=None, description="SMTP username")
-    SMTP_PASSWORD: Optional[str] = Field(default=None, description="SMTP password")
+    SMTP_USER: str | None = Field(default=None, description="SMTP username")
+    SMTP_PASSWORD: str | None = Field(default=None, description="SMTP password")
     SMTP_FROM_EMAIL: str = Field(default="noreply@ternline.io", description="Sender email address")
     SMTP_TLS: bool = Field(default=True, description="Use TLS for SMTP")
     AWS_REGION: str = Field(default="us-east-1", description="AWS Region for SES and CloudWatch")
-    AWS_SES_SOURCE: Optional[str] = Field(default=None, description="Verified AWS SES sender email")
+    AWS_SES_SOURCE: str | None = Field(default=None, description="Verified AWS SES sender email")
     EMAIL_VERIFICATION_EXPIRE_HOURS: int = Field(default=24, description="Email verification token lifetime in hours")
     PASSWORD_RESET_EXPIRE_HOURS: int = Field(default=1, description="Password reset token lifetime in hours")
 
@@ -96,6 +95,14 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    @property
+    def requires_redis(self) -> bool:
+        return self.REDIS_REQUIRED or self.WORKERS > 1 or self.ASYNC_INGESTION_ENABLED
+
+    @property
+    def simulation_enabled(self) -> bool:
+        return self.ENVIRONMENT.lower() == "development" and self.ALLOW_SIMULATION_API
+
 
 settings = Settings()
 
@@ -104,6 +111,8 @@ def validate_production_settings() -> None:
     """Fail closed when insecure defaults are present or required distributed state is missing."""
     if "sqlite" in settings.DATABASE_URL.lower():
         raise RuntimeError("SQLite is prohibited in Ternline. Set DATABASE_URL to a valid PostgreSQL connection string.")
+    if settings.requires_redis and not settings.REDIS_URL:
+        raise RuntimeError("REDIS_URL is required for distributed workers, async ingestion, or REDIS_REQUIRED=true.")
     if settings.ENVIRONMENT.lower() in ("production", "staging"):
         insecure = "cyber-engine-dev-insecure-secret-key-32chars"
         if (
@@ -112,11 +121,6 @@ def validate_production_settings() -> None:
             or len(settings.SECRET_KEY) < 32
         ):
             raise RuntimeError("SECRET_KEY must be set to a strong value (>=32 chars) in production/staging.")
-        if (settings.REDIS_REQUIRED or settings.WORKERS > 1) and not settings.REDIS_URL:
-            raise RuntimeError(
-                "Distributed correlation requires REDIS_URL in production when REDIS_REQUIRED=true or WORKERS > 1. "
-                "In-memory state cannot correlate telemetry across multiple workers."
-            )
         if settings.ALLOW_SIMULATION_API:
             raise RuntimeError("ALLOW_SIMULATION_API must be false in production/staging.")
         if settings.CORS_ALLOW_VERCEL:

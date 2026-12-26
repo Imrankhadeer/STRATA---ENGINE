@@ -27,28 +27,35 @@ Covers:
 import concurrent.futures
 import datetime
 import uuid
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from backend.core.auth import create_operator_token, hash_api_key
 from backend.db.session import engine
+from backend.defense.approval import (
+    ApprovalManager,
+    ForbiddenTenantApprovalError,
+    InvalidActionStatusError,
+    SelfApprovalForbiddenError,
+    ServiceAccountApprovalForbiddenError,
+)
+from backend.defense.filter import IngestContainmentFilter
+from backend.defense.policy import PolicyEvaluator
 from backend.main import app
 from backend.models import (
     ApiKey,
     Base,
     DefenseActionModel,
     DefenseAuditLogModel,
-    SecurityFinding,
     Tenant,
-    TenantDefensePolicyModel,
 )
-from backend.core.auth import hash_api_key, create_operator_token
 from backend.schemas.defense import (
     ActionScope,
     ActionStatus,
     ActionType,
-    CandidateResponseAction,
     CredentialAuthority,
     PlannedResponseAction,
     PolicyEvaluationDecision,
@@ -57,16 +64,6 @@ from backend.schemas.defense import (
     TenantDefensePolicy,
     TenantDefensePolicyUpdate,
 )
-from backend.defense.policy import PolicyEvaluator
-from backend.defense.approval import (
-    ApprovalManager,
-    ActionNotFoundError,
-    ForbiddenTenantApprovalError,
-    InvalidActionStatusError,
-    SelfApprovalForbiddenError,
-    ServiceAccountApprovalForbiddenError,
-)
-from backend.defense.filter import IngestContainmentFilter
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +112,7 @@ def create_pending_action(
         db.commit()
 
     action_id = f"act-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     action = DefenseActionModel(
         action_id=action_id,
         tenant_id=tenant_id,

@@ -1,5 +1,5 @@
 import uuid
-from typing import Dict, Any, Optional
+
 from cyber_engine import CyberEngine
 
 
@@ -12,7 +12,7 @@ class ApiServiceSimulator:
         self.client = client
         self.service_name = "api-service"
 
-    def handle_login(self, username: str, client_ip: str, success: bool, trace_id: Optional[str] = None) -> str:
+    def handle_login(self, username: str, client_ip: str, success: bool, trace_id: str | None = None) -> str:
         trace_id = trace_id or f"trace-{uuid.uuid4()}"
         event_type = "auth.login_success" if success else "auth.login_failed"
         severity = "info" if success else "low"
@@ -33,7 +33,7 @@ class ApiServiceSimulator:
         )
         return trace_id
 
-    def handle_request(self, endpoint: str, client_ip: str, method: str = "GET", trace_id: Optional[str] = None) -> str:
+    def handle_request(self, endpoint: str, client_ip: str, method: str = "GET", trace_id: str | None = None) -> str:
         trace_id = trace_id or f"trace-{uuid.uuid4()}"
         self.client.emit(
             event_type="http.request",

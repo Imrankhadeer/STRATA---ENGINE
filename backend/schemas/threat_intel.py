@@ -4,7 +4,8 @@ Pydantic Schemas for Phase 2: Threat Intelligence & Indicators of Compromise (IO
 
 import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -32,14 +33,14 @@ class IocConfidence(str, Enum):
 class ThreatIntelIocCreateRequest(BaseModel):
     ioc_type: IocType
     value: str = Field(..., min_length=1, max_length=512)
-    threat_actor: Optional[str] = None
-    description: Optional[str] = None
+    threat_actor: str | None = None
+    description: str | None = None
     severity: IocSeverity = IocSeverity.HIGH
     confidence: IocConfidence = IocConfidence.HIGH
-    mitre_tactics: List[str] = Field(default_factory=list)
-    mitre_techniques: List[str] = Field(default_factory=list)
+    mitre_tactics: list[str] = Field(default_factory=list)
+    mitre_techniques: list[str] = Field(default_factory=list)
     source: str = "manual"
-    expires_in_days: Optional[int] = None
+    expires_in_days: int | None = None
 
 
 class ThreatIntelIocResponse(BaseModel):
@@ -47,15 +48,15 @@ class ThreatIntelIocResponse(BaseModel):
     tenant_id: str
     ioc_type: IocType
     value: str
-    threat_actor: Optional[str] = None
-    description: Optional[str] = None
+    threat_actor: str | None = None
+    description: str | None = None
     severity: IocSeverity
     confidence: IocConfidence
-    mitre_tactics: List[str] = Field(default_factory=list)
-    mitre_techniques: List[str] = Field(default_factory=list)
+    mitre_tactics: list[str] = Field(default_factory=list)
+    mitre_techniques: list[str] = Field(default_factory=list)
     is_active: bool = True
     source: str
-    expires_at: Optional[datetime.datetime] = None
+    expires_at: datetime.datetime | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -70,18 +71,18 @@ class ThreatIntelMatchRequest(BaseModel):
 
 class ThreatIntelMatchResult(BaseModel):
     query: str
-    matched_iocs: List[ThreatIntelIocResponse] = Field(default_factory=list)
+    matched_iocs: list[ThreatIntelIocResponse] = Field(default_factory=list)
     matched_events_count: int = 0
-    matched_events: List[Dict[str, Any]] = Field(default_factory=list)
-    affected_services: List[str] = Field(default_factory=list)
-    mitre_techniques: List[str] = Field(default_factory=list)
+    matched_events: list[dict[str, Any]] = Field(default_factory=list)
+    affected_services: list[str] = Field(default_factory=list)
+    mitre_techniques: list[str] = Field(default_factory=list)
 
 
 class MitreTechniqueSummary(BaseModel):
     technique_id: str
     technique_name: str
     tactic: str
-    detectors: List[str] = Field(default_factory=list)
+    detectors: list[str] = Field(default_factory=list)
     ioc_count: int = 0
     active_findings_count: int = 0
     mitigation_strategy: str
@@ -89,5 +90,5 @@ class MitreTechniqueSummary(BaseModel):
 
 class MitreCoverageResponse(BaseModel):
     total_techniques_covered: int
-    techniques: List[MitreTechniqueSummary] = Field(default_factory=list)
+    techniques: list[MitreTechniqueSummary] = Field(default_factory=list)
     last_evaluated_at: datetime.datetime

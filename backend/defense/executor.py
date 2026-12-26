@@ -12,14 +12,24 @@ Implements Milestone 1.3:
 import datetime
 import logging
 import uuid
-from typing import Any, Dict, Optional
 
 from sqlalchemy.orm import Session
 
+from backend.defense.adapters import (
+    BaseDefenseAdapter,
+    InternalApiKeyAdapter,
+    RedisIngestBlockAdapter,
+    RedisRateLimitAdapter,
+    WebhookContainmentAdapter,
+)
+from backend.defense.filter import get_defense_redis_client
+from backend.defense.rollback import RollbackManager
+from backend.defense.verification import VerificationManager
 from backend.models import (
     DefenseActionModel,
     DefenseAuditLogModel,
 )
+from backend.ops.bus import ops_bus
 from backend.schemas.defense import (
     ActionScope,
     ActionStatus,
@@ -29,17 +39,6 @@ from backend.schemas.defense import (
     ProtectionMode,
     TargetEntityType,
 )
-from backend.defense.adapters import (
-    BaseDefenseAdapter,
-    InternalApiKeyAdapter,
-    RedisIngestBlockAdapter,
-    RedisRateLimitAdapter,
-    WebhookContainmentAdapter,
-)
-from backend.defense.filter import get_defense_redis_client
-from backend.defense.verification import VerificationManager
-from backend.defense.rollback import RollbackManager
-from backend.ops.bus import ops_bus
 
 logger = logging.getLogger("cyber_engine.defense.executor")
 
@@ -82,7 +81,7 @@ class ResponseExecutor:
                 f"Must be approved prior to dispatch."
             )
 
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         from_status = model.status
 
         # 1. Distributed Lock to prevent duplicate concurrent execution
@@ -98,8 +97,8 @@ class ResponseExecutor:
                         lock_key,
                         action_id,
                     )
-            except Exception as e:
-                logger.warning("ResponseExecutor: Redis lock check failed (proceeding): %s", e)
+            except Exception:
+                logger.warning("ResponseExecutor: Redis lock check failed (proceeding)", exc_info=True)
 
         # 2. Durable commit of EXECUTING status in PostgreSQL BEFORE dispatch
         model.status = ActionStatus.EXECUTING.value
@@ -131,7 +130,7 @@ class ResponseExecutor:
             execution_result = adapter.execute(planned, self.db)
             success = execution_result.get("success", False)
         except Exception as e:
-            logger.exception("ResponseExecutor: Adapter execution failed with exception: %s", e)
+            logger.exception("ResponseExecutor: Adapter execution failed")
             execution_result = {"success": False, "error": str(e)}
             success = False
 
@@ -142,7 +141,7 @@ class ResponseExecutor:
             try:
                 r.delete(lock_key)
             except Exception:
-                pass
+                logger.warning("ResponseExecutor: Failed to release Redis execution lock", exc_info=True)
 
         if not success:
             model.status = ActionStatus.EXECUTION_FAILED.value
@@ -155,7 +154,7 @@ class ResponseExecutor:
                 transition_trigger="adapter_execution_error",
                 actor=actor,
                 details=execution_result,
-                timestamp=datetime.datetime.now(datetime.timezone.utc),
+                timestamp=datetime.datetime.now(datetime.UTC),
             )
             self.db.add(audit_failed)
             self.db.commit()

@@ -11,7 +11,7 @@ Defines the standard benchmark scenarios:
 """
 
 import datetime
-from typing import List, Dict, Any, Optional
+
 from pydantic import BaseModel, Field
 
 from backend.schemas.events import CanonicalEvent
@@ -22,26 +22,26 @@ class EvaluationScenario(BaseModel):
     name: str
     description: str
     tenant_id: str
-    trace_id: Optional[str]
-    events: List[CanonicalEvent]
-    event_id_aliases: Dict[str, str] = Field(default_factory=dict)
+    trace_id: str | None
+    events: list[CanonicalEvent]
+    event_id_aliases: dict[str, str] = Field(default_factory=dict)
     ground_truth_threat: bool
-    expected_detector_id: Optional[str] = None
+    expected_detector_id: str | None = None
     expected_verdict: str  # "confirmed_threat" | "likely_benign" | "inconclusive"
     expected_nature: str   # "malicious" | "benign"
-    mandatory_evidence_event_ids: List[str] = Field(default_factory=list)
+    mandatory_evidence_event_ids: list[str] = Field(default_factory=list)
 
 
 def build_evaluation_suite(
     tenant_id: str = "tenant-alpha",
-    base_time: Optional[datetime.datetime] = None,
-) -> Dict[str, EvaluationScenario]:
+    base_time: datetime.datetime | None = None,
+) -> dict[str, EvaluationScenario]:
     """
     Constructs the 6 standard reproducible evaluation scenarios with deterministic
     event IDs and explicit ground truth outcomes.
     """
-    t0 = base_time or datetime.datetime(2026, 10, 28, 12, 0, 0, tzinfo=datetime.timezone.utc)
-    scenarios: Dict[str, EvaluationScenario] = {}
+    t0 = base_time or datetime.datetime(2026, 10, 28, 12, 0, 0, tzinfo=datetime.UTC)
+    scenarios: dict[str, EvaluationScenario] = {}
 
     # --------------------------------------------------------------------------
     # Scenario 1: Normal API request followed by legitimate worker & DB access

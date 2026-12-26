@@ -5,16 +5,14 @@ resource retrieval, prompts, and schema validation.
 """
 
 import json
-import pytest
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from mcp_server.server import MCPServer
-from mcp_server.schemas import CANONICAL_EVENT_SCHEMA, RECOMMENDED_EVENT_TYPES
 from mcp_server.tools import (
     contain_incident,
     emit_test_event,
-    generate_middleware,
-    get_sdk_instructions,
     list_detection_rules,
     match_threat_intel,
     probe_health,
@@ -22,7 +20,6 @@ from mcp_server.tools import (
     query_findings,
     query_incidents,
     run_deep_search,
-    validate_event,
 )
 
 

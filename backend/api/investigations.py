@@ -5,41 +5,44 @@ Allows triggering selective investigations and retrieving investigation reports.
 
 import asyncio
 import datetime
-import uuid
-from typing import List, Optional, Set, Literal
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from fastapi.responses import StreamingResponse
 import json
-from pydantic import BaseModel, Field
+import logging
+import uuid
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
+from backend.core.auth import AuthContext, get_current_auth
 from backend.db.session import get_db
-from backend.core.auth import get_current_auth, AuthContext
-from backend.models import Tenant, SecurityFinding, InvestigationReport
 from backend.investigation.collector import EvidenceCollector
 from backend.investigation.factory import get_investigator
 from backend.investigation.quality import InvestigationQualityAuditor
 from backend.investigation.scope import is_query_in_scope
+from backend.models import InvestigationReport, SecurityFinding
+from backend.ops.bus import ops_bus
 from backend.schemas.investigation import (
-    InvestigationFinding,
-    Hypothesis,
     CandidateDetectorRule,
     EvidenceCitation,
+    Hypothesis,
+    InvestigationFinding,
 )
-from backend.ops.bus import ops_bus
 
 router = APIRouter(prefix="/api/v1/investigations", tags=["Investigations"])
+logger = logging.getLogger(__name__)
 
 # In-flight lock tracking to prevent concurrent duplicate model calls
-_in_flight_investigations: Set[str] = set()
+_in_flight_investigations: set[str] = set()
 _in_flight_lock = asyncio.Lock()
 
 
 class DeepSearchRequest(BaseModel):
     query: str = Field(..., min_length=3, max_length=2000, description="Natural language prompt or query for AI investigation")
-    target_service: Optional[str] = None
-    target_entity: Optional[str] = None
-    trace_id: Optional[str] = None
+    target_service: str | None = None
+    target_entity: str | None = None
+    trace_id: str | None = None
 
 
 @router.post("/query", response_model=InvestigationFinding, status_code=status.HTTP_200_OK)
@@ -91,7 +94,7 @@ async def query_deep_investigator(
                 "rejection_reason": reason,
             },
             status="resolved",
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         db.add(synthesized_finding)
 
@@ -137,7 +140,7 @@ async def query_deep_investigator(
             "trace_id": payload.trace_id,
         },
         status="resolved",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db.add(synthesized_finding)
     db.commit()
@@ -269,7 +272,7 @@ async def stream_query_investigator(
                 description=payload.query,
                 evidence={"query": payload.query, "rejection_reason": reason},
                 status="resolved",
-                created_at=datetime.datetime.now(datetime.timezone.utc),
+                created_at=datetime.datetime.now(datetime.UTC),
             )
             db.add(synthesized_finding)
             db_report = InvestigationReport(
@@ -313,7 +316,7 @@ async def stream_query_investigator(
                 "trace_id": payload.trace_id,
             },
             status="resolved",
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         db.add(synthesized_finding)
         db.commit()
@@ -533,7 +536,7 @@ async def investigate_finding(
             component="deep-track",
             event_type="investigation.quality_audit_passed",
             level="success",
-            message=f"Investigation report passed citation grounding audit (all citations verified)",
+            message="Investigation report passed citation grounding audit (all citations verified)",
             tenant_id=auth.tenant_id,
             finding_id=finding_id,
             investigation_id=report.investigation_id,
@@ -752,8 +755,8 @@ def _to_investigation_finding(report: InvestigationReport) -> InvestigationFindi
                         supporting_evidence=evs,
                     )
                 )
-            except Exception:
-                pass
+            except (TypeError, ValidationError):
+                logger.debug("Skipping malformed hypothesis in investigation %s", report.investigation_id)
         elif isinstance(h, str):
             safe_hypotheses.append(Hypothesis(title=h[:60], description=h))
 
@@ -772,8 +775,8 @@ def _to_investigation_finding(report: InvestigationReport) -> InvestigationFindi
                         status=str(cr.get("status", "proposed")),
                     )
                 )
-            except Exception:
-                pass
+            except ValidationError:
+                logger.debug("Skipping malformed candidate rule in investigation %s", report.investigation_id)
 
     return InvestigationFinding(
         investigation_id=report.investigation_id,
@@ -786,11 +789,11 @@ def _to_investigation_finding(report: InvestigationReport) -> InvestigationFindi
         recommended_mitigations=list(report.recommended_mitigations or []),
         investigator_provider=report.investigator_provider or "muse",
         investigator_model=report.investigator_model or "muse-spark-1.3",
-        completed_at=report.created_at or datetime.datetime.now(datetime.timezone.utc),
+        completed_at=report.created_at or datetime.datetime.now(datetime.UTC),
     )
 
 
-@router.get("", response_model=List[InvestigationFinding])
+@router.get("", response_model=list[InvestigationFinding])
 async def list_investigations(
     limit: int = Query(50, ge=1, le=200, description="Max reports to return"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
@@ -812,7 +815,7 @@ async def list_investigations(
     return [_to_investigation_finding(r) for r in reports]
 
 
-@router.get("/finding/{finding_id}", response_model=List[InvestigationFinding])
+@router.get("/finding/{finding_id}", response_model=list[InvestigationFinding])
 async def list_investigations_for_finding(
     finding_id: str,
     db: Session = Depends(get_db),
@@ -876,7 +879,7 @@ async def get_investigation_report(
 
 
 
-from backend.schemas.investigation import FollowUpRequest, FollowUpEntry
+from backend.schemas.investigation import FollowUpEntry, FollowUpRequest
 
 
 @router.post("/{investigation_id}/follow-up", response_model=FollowUpEntry, status_code=status.HTTP_200_OK)
@@ -930,7 +933,7 @@ async def follow_up_investigation(
 
 class InvestigationDispositionRequest(BaseModel):
     disposition: Literal["resolved", "false_positive", "confirmed_threat", "likely_benign", "open"]
-    reason: Optional[str] = "Analyst disposition updated via Control Room"
+    reason: str | None = "Analyst disposition updated via Control Room"
 
 
 @router.post("/{investigation_id}/disposition", response_model=InvestigationFinding, status_code=status.HTTP_200_OK)
@@ -983,7 +986,7 @@ async def update_investigation_disposition(
                 "status": new_f_status,
                 "reason": payload.reason or f"Investigation disposition updated to {payload.disposition}",
                 "recorded_by": auth.tenant_id,
-                "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "recorded_at": datetime.datetime.now(datetime.UTC).isoformat(),
             })
             evidence["feedback_history"] = history
             finding.evidence = evidence
@@ -996,7 +999,7 @@ async def update_investigation_disposition(
 
 class InvestigationRatingRequest(BaseModel):
     rating: Literal["accurate", "partial", "inaccurate"]
-    feedback: Optional[str] = None
+    feedback: str | None = None
 
 
 @router.post("/{investigation_id}/rate", status_code=status.HTTP_200_OK)

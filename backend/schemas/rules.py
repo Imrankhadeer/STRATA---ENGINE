@@ -7,11 +7,12 @@ Enforces:
 3. Versioning, approval audit trails, and validation metrics preservation.
 """
 
-from typing import List, Dict, Any, Optional, Literal, Union
-from pydantic import BaseModel, Field, field_validator, model_validator
 import datetime
-import uuid
 import re
+import uuid
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # Blocklist of patterns indicating dynamic code execution or script injection attempts.
 # Note: SQL keywords and shell names are deliberately NOT blocked to allow security monitoring of queries and processes.
@@ -38,12 +39,12 @@ class CrossServiceRuleParameters(BaseModel):
     """
     time_window_seconds: float = Field(default=300.0, ge=5.0, le=7200.0)
     bulk_row_threshold: int = Field(default=1000, ge=10, le=10_000_000)
-    sensitive_tables: List[str] = Field(default_factory=lambda: ["users", "credit_cards", "tokens", "secrets"])
-    internal_prefixes: List[str] = Field(default_factory=lambda: ["/api/v1/internal/", "/internal/", "/admin/export"])
+    sensitive_tables: list[str] = Field(default_factory=lambda: ["users", "credit_cards", "tokens", "secrets"])
+    internal_prefixes: list[str] = Field(default_factory=lambda: ["/api/v1/internal/", "/internal/", "/admin/export"])
 
     @field_validator("sensitive_tables", "internal_prefixes")
     @classmethod
-    def validate_safe_strings(cls, items: List[str]) -> List[str]:
+    def validate_safe_strings(cls, items: list[str]) -> list[str]:
         for item in items:
             for pattern in LEGACY_UNSAFE_PATTERNS:
                 if re.search(pattern, item, re.IGNORECASE):
@@ -71,19 +72,19 @@ class ReplayValidationMetrics(BaseModel):
     accuracy: float
     passed_validation: bool
     evaluated_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
     )
-    failure_reasons: List[str] = Field(default_factory=list)
+    failure_reasons: list[str] = Field(default_factory=list)
 
 
 class ApprovalRecord(BaseModel):
     decision: Literal["approved", "rejected"]
     decided_by: str
     decided_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
     )
     rationale: str
-    history: List[Dict[str, Any]] = Field(default_factory=list)
+    history: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class DisableRuleRequest(BaseModel):
@@ -91,7 +92,7 @@ class DisableRuleRequest(BaseModel):
 
 
 class RollbackRuleRequest(BaseModel):
-    target_version: Optional[int] = Field(default=None, ge=1, description="Target version to roll back to, or previous approved version if omitted")
+    target_version: int | None = Field(default=None, ge=1, description="Target version to roll back to, or previous approved version if omitted")
     rationale: str = Field(min_length=3, max_length=500, description="Audit rationale for rolling back")
 
 
@@ -103,16 +104,13 @@ class DeclarativeRule(BaseModel):
     rule_id: str = Field(default_factory=lambda: f"rule.{uuid.uuid4().hex[:8]}")
     tenant_id: str
     version: int = 1
-    target_detector: Union[
-        Literal[
-            "detector.cross_service.exfiltration",
-            "detector.auth.failed_threshold"
-        ],
-        str
-    ]
+    target_detector: Literal[
+        "detector.cross_service.exfiltration",
+        "detector.auth.failed_threshold",
+    ] | str
     title: str
     description: str
-    parameters: Dict[str, Any]
+    parameters: dict[str, Any]
     status: Literal[
         "proposed",
         "evaluating",
@@ -124,10 +122,10 @@ class DeclarativeRule(BaseModel):
         "rolled_back",
     ] = "proposed"
     created_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
     )
-    validation_metrics: Optional[ReplayValidationMetrics] = None
-    approval: Optional[ApprovalRecord] = None
+    validation_metrics: ReplayValidationMetrics | None = None
+    approval: ApprovalRecord | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -316,7 +314,9 @@ class DeclarativeRule(BaseModel):
                 for pattern in UNSAFE_PATTERNS:
                     if re.search(pattern, str_repr, re.IGNORECASE):
                         raise ValueError(f"Unsafe expression detected in rule parameter '{k}': '{v}'")
-            from backend.schemas.declarative_spec import GenericDeclarativeRuleDefinition
+            from backend.schemas.declarative_spec import (
+                GenericDeclarativeRuleDefinition,
+            )
             GenericDeclarativeRuleDefinition(**raw_params)
         else:
             for k, v in raw_params.items():

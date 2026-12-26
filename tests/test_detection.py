@@ -1,10 +1,10 @@
-import pytest
-import uuid
 import datetime
+import uuid
+
 from backend.detection.baseline import BruteForceLoginDetector
-from backend.schemas.events import CanonicalEvent
 from backend.models import SecurityFinding
-from tests.conftest import TEST_APP_ID, RAW_TEST_API_KEY
+from backend.schemas.events import CanonicalEvent
+from tests.conftest import TEST_APP_ID
 
 
 def test_detector_threshold_trigger():
@@ -96,7 +96,7 @@ def test_password_spraying_detection():
     """
     detector = BruteForceLoginDetector(failure_threshold=5, window_seconds=300.0, spray_threshold=3)
     target_user = "admin_svc"
-    t0 = datetime.datetime(2026, 11, 1, 10, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = datetime.datetime(2026, 11, 1, 10, 0, 0, tzinfo=datetime.UTC)
 
     # 2 failed logins from distinct IPs: under spray threshold (3)
     for i in range(1, 3):
@@ -137,7 +137,7 @@ def test_rolling_window_expiration_prevents_false_positives():
     """
     detector = BruteForceLoginDetector(failure_threshold=3, window_seconds=60.0)
     attacker_ip = "192.0.2.55"
-    t0 = datetime.datetime(2026, 11, 1, 10, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = datetime.datetime(2026, 11, 1, 10, 0, 0, tzinfo=datetime.UTC)
 
     # 1st attempt at t=0
     ev1 = CanonicalEvent(

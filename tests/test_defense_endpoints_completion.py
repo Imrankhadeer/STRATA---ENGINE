@@ -1,15 +1,7 @@
 import datetime
 import uuid
-import pytest
-from starlette.testclient import TestClient
 
-from backend.main import app
-from backend.models import (
-    Tenant,
-    SecurityFinding,
-    DefenseAuditLogModel,
-    DefenseActionModel,
-)
+from backend.models import DefenseAuditLogModel, SecurityFinding
 
 
 def test_plan_defense_action_for_finding_endpoint(client, db_session, auth_headers):
@@ -26,7 +18,7 @@ def test_plan_defense_action_for_finding_endpoint(client, db_session, auth_heade
         description="Repeated failed logins from IP 198.51.100.99",
         evidence={"source_ip": "198.51.100.99"},
         status="open",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db_session.add(finding)
     db_session.commit()
@@ -52,7 +44,7 @@ def test_list_defense_audit_logs_endpoint(client, db_session, auth_headers):
         transition_trigger="defense.policy_updated",
         actor="operator:alice@security.org",
         details={"reason": "audit test verification"},
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        timestamp=datetime.datetime.now(datetime.UTC),
     )
     db_session.add(entry)
     db_session.commit()
@@ -68,7 +60,8 @@ def test_list_defense_audit_logs_endpoint(client, db_session, auth_headers):
     assert target["to_status"] == "assisted"
 
 
-def test_deep_search_query_endpoint(client, db_session, auth_headers):
+def test_deep_search_query_endpoint(client, db_session, auth_headers, monkeypatch):
+    monkeypatch.setattr('backend.config.settings.INVESTIGATOR_PROVIDER', 'mock')
     # Test POST /api/v1/investigations/query
     res = client.post(
         "/api/v1/investigations/query",

@@ -8,17 +8,13 @@ malicious domains, payload hashes, suspicious user-agents, and unauthorized data
 import datetime
 import logging
 import uuid
-from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
 from backend.models import ThreatIntelIocModel
 from backend.schemas.threat_intel import (
-    IocConfidence,
-    IocSeverity,
     IocType,
     ThreatIntelIocCreateRequest,
-    ThreatIntelIocResponse,
 )
 
 logger = logging.getLogger("cyber_engine.threat_intel.registry")
@@ -37,7 +33,7 @@ class ThreatIntelRegistry:
         tenant_id: str,
         payload: ThreatIntelIocCreateRequest,
     ) -> ThreatIntelIocModel:
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         ioc_id = f"ioc-{uuid.uuid4().hex[:10]}"
 
         expires_at = None
@@ -74,7 +70,7 @@ class ThreatIntelRegistry:
         )
         return model
 
-    def get_ioc(self, tenant_id: str, ioc_id: str) -> Optional[ThreatIntelIocModel]:
+    def get_ioc(self, tenant_id: str, ioc_id: str) -> ThreatIntelIocModel | None:
         return (
             self.db.query(ThreatIntelIocModel)
             .filter(
@@ -87,11 +83,11 @@ class ThreatIntelRegistry:
     def list_iocs(
         self,
         tenant_id: str,
-        ioc_type: Optional[IocType] = None,
-        is_active: Optional[bool] = None,
+        ioc_type: IocType | None = None,
+        is_active: bool | None = None,
         limit: int = 100,
         offset: int = 0,
-    ) -> List[ThreatIntelIocModel]:
+    ) -> list[ThreatIntelIocModel]:
         query = self.db.query(ThreatIntelIocModel).filter(
             ThreatIntelIocModel.tenant_id == tenant_id
         )
@@ -107,13 +103,13 @@ class ThreatIntelRegistry:
             .all()
         )
 
-    def deactivate_ioc(self, tenant_id: str, ioc_id: str) -> Optional[ThreatIntelIocModel]:
+    def deactivate_ioc(self, tenant_id: str, ioc_id: str) -> ThreatIntelIocModel | None:
         model = self.get_ioc(tenant_id, ioc_id)
         if not model:
             return None
 
         model.is_active = False
-        model.updated_at = datetime.datetime.now(datetime.timezone.utc)
+        model.updated_at = datetime.datetime.now(datetime.UTC)
         self.db.commit()
         self.db.refresh(model)
         logger.info("ThreatIntelRegistry: Deactivated IOC '%s' for tenant '%s'", ioc_id, tenant_id)

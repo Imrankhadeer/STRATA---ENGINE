@@ -1,7 +1,8 @@
 import email.message
 import logging
 import smtplib
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from backend.config import settings
 
 logger = logging.getLogger("cyber_engine.email")
@@ -17,18 +18,18 @@ class EmailDeliveryService:
     """
 
     def __init__(self):
-        self._sent_emails: List[Dict[str, Any]] = []
+        self._sent_emails: list[dict[str, Any]] = []
 
     def clear_sent_emails(self) -> None:
         """Clears memory history of sent emails (used for test teardowns)."""
         self._sent_emails.clear()
 
-    def get_last_sent_email(self) -> Optional[Dict[str, Any]]:
+    def get_last_sent_email(self) -> dict[str, Any] | None:
         """Returns the most recent email sent, or None if none sent."""
         return self._sent_emails[-1] if self._sent_emails else None
 
     @property
-    def sent_emails(self) -> List[Dict[str, Any]]:
+    def sent_emails(self) -> list[dict[str, Any]]:
         return self._sent_emails
 
     def send_verification_email(
@@ -36,7 +37,7 @@ class EmailDeliveryService:
         to_email: str,
         token: str,
         tenant_name: str = "Ternline Security",
-        base_url: Optional[str] = None,
+        base_url: str | None = None,
     ) -> bool:
         """
         Sends an account activation and email verification link to a newly registered user.
@@ -96,7 +97,7 @@ class EmailDeliveryService:
         self,
         to_email: str,
         token: str,
-        base_url: Optional[str] = None,
+        base_url: str | None = None,
     ) -> bool:
         """Sends a secure password reset link."""
         frontend_base = (base_url or settings.FRONTEND_URL).rstrip("/")
@@ -135,7 +136,7 @@ class EmailDeliveryService:
         subject: str,
         text_body: str,
         html_body: str,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> bool:
         record = {
             "to_email": to_email,
@@ -164,7 +165,7 @@ class EmailDeliveryService:
                 )
                 logger.info("Email successfully sent via AWS SES to %s: MessageId=%s", to_email, response.get("MessageId"))
                 return True
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Any SES failure must allow SMTP fallback.
                 logger.error("AWS SES dispatch failed for %s: %s", to_email, e)
 
         # 2. Standard SMTP Delivery
@@ -186,17 +187,11 @@ class EmailDeliveryService:
 
                 logger.info("Email successfully dispatched via SMTP to %s", to_email)
                 return True
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - Any SMTP failure is reported as undelivered.
                 logger.error("SMTP dispatch failed for %s: %s", to_email, e)
 
-        # 3. Development / Mock fallback (Prohibited in production)
-        if settings.ENVIRONMENT == "production":
-            logger.error("Production email dispatch failure: Neither AWS SES nor SMTP succeeded for %s", to_email)
-            return False
-
-        logger.info("[DEV MOCK EMAIL DISPATCH] Sent to %s: Subject='%s'", to_email, subject)
-        return True
+        logger.warning("Email was not sent: neither AWS SES nor SMTP succeeded")
+        return False
 
 
 email_service = EmailDeliveryService()
-

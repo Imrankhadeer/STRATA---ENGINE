@@ -1,12 +1,10 @@
 import datetime
 import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from sqlalchemy import func
 
-from backend.db.session import get_db
-from backend.models import Tenant, UserModel, WorkspaceMemberModel
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
 from backend.core.auth import (
     AuthContext,
     Permission,
@@ -14,19 +12,20 @@ from backend.core.auth import (
     create_operator_token,
     get_current_auth,
     get_role_permissions,
-    require_permission,
 )
+from backend.db.session import get_db
+from backend.models import Tenant, UserModel, WorkspaceMemberModel
+from backend.ops.bus import ops_bus
 from backend.schemas.auth import TokenResponse, UserResponse
 from backend.schemas.workspaces import (
-    WorkspaceInfo,
+    AddWorkspaceMemberRequest,
     CreateWorkspaceRequest,
     SwitchWorkspaceRequest,
-    WorkspaceMemberInfo,
-    AddWorkspaceMemberRequest,
     UpdateWorkspaceMemberRoleRequest,
     UpdateWorkspaceRequest,
+    WorkspaceInfo,
+    WorkspaceMemberInfo,
 )
-from backend.ops.bus import ops_bus
 
 router = APIRouter(prefix="/api/v1/workspaces", tags=["Workspace & Multi-Tenancy Management"])
 
@@ -47,13 +46,13 @@ def _ensure_user_membership(user: UserModel, db: Session):
             tenant_id=user.tenant_id,
             user_id=user.id,
             role=user.role if user.role in ["owner", "admin", "developer", "analyst", "viewer"] else "owner",
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         db.add(membership)
         db.commit()
 
 
-@router.get("", response_model=List[WorkspaceInfo])
+@router.get("", response_model=list[WorkspaceInfo])
 def list_user_workspaces(
     auth: AuthContext = Depends(get_current_auth),
     db: Session = Depends(get_db),
@@ -70,7 +69,7 @@ def list_user_workspaces(
                 role="machine_key",
                 is_current=True,
                 member_count=1,
-                created_at=tenant.created_at if tenant else datetime.datetime.now(datetime.timezone.utc),
+                created_at=tenant.created_at if tenant else datetime.datetime.now(datetime.UTC),
             )
         ]
 
@@ -125,7 +124,7 @@ def create_workspace(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User account not found.")
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     new_tenant_id = f"ws-{uuid.uuid4().hex[:10]}"
     tenant = Tenant(
         id=new_tenant_id,
@@ -207,7 +206,7 @@ def switch_workspace(
             tenant_id=target_tenant_id,
             user_id=user.id,
             role=user.role if user.role in ["owner", "admin", "developer", "analyst", "viewer"] else Role.OWNER,
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         db.add(membership)
         db.commit()
@@ -249,7 +248,7 @@ def switch_workspace(
     )
 
 
-@router.get("/members", response_model=List[WorkspaceMemberInfo])
+@router.get("/members", response_model=list[WorkspaceMemberInfo])
 def list_workspace_members(
     auth: AuthContext = Depends(get_current_auth),
     db: Session = Depends(get_db),
@@ -317,7 +316,7 @@ def add_workspace_member(
         tenant_id=auth.tenant_id,
         user_id=user.id,
         role=req.role,
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db.add(mem)
     db.commit()

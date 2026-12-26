@@ -10,20 +10,9 @@ Implements Milestone 1.4:
 import datetime
 import logging
 import uuid
-from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from backend.models import (
-    DefenseActionModel,
-    DefenseAuditLogModel,
-)
-from backend.schemas.defense import (
-    ActionScope,
-    ActionStatus,
-    ActionType,
-    PlannedResponseAction,
-)
 from backend.defense.adapters import (
     InternalApiKeyAdapter,
     RedisIngestBlockAdapter,
@@ -31,7 +20,17 @@ from backend.defense.adapters import (
     WebhookContainmentAdapter,
 )
 from backend.defense.filter import get_defense_redis_client
+from backend.models import (
+    DefenseActionModel,
+    DefenseAuditLogModel,
+)
 from backend.ops.bus import ops_bus
+from backend.schemas.defense import (
+    ActionScope,
+    ActionStatus,
+    ActionType,
+    PlannedResponseAction,
+)
 
 logger = logging.getLogger("cyber_engine.defense.rollback")
 
@@ -63,8 +62,8 @@ class RollbackManager:
                     action.action_id,
                     expires_ts,
                 )
-            except Exception as e:
-                logger.warning("RollbackManager: Failed scheduling Redis expiration ZSET: %s", e)
+            except Exception:
+                logger.warning("RollbackManager: Failed scheduling Redis expiration ZSET", exc_info=True)
 
     def rollback_action(
         self,
@@ -88,7 +87,7 @@ class RollbackManager:
         if not model:
             raise ValueError(f"Defense action '{action_id}' not found for tenant '{tenant_id}'")
 
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         from_status = model.status
 
         # Convert to PlannedResponseAction
@@ -102,7 +101,7 @@ class RollbackManager:
             rollback_result = adapter.rollback(planned, self.db)
             success = rollback_result.get("success", True)
         except Exception as e:
-            logger.exception("RollbackManager: Adapter rollback threw exception: %s", e)
+            logger.exception("RollbackManager: Adapter rollback failed")
             rollback_result = {"success": False, "error": str(e)}
             success = False
 
@@ -118,7 +117,7 @@ class RollbackManager:
                     zset_key = f"ternline:{tenant_id}:defense:expirations"
                     r.zrem(zset_key, action_id)
                 except Exception:
-                    pass
+                    logger.warning("RollbackManager: Failed to remove Redis expiration entry", exc_info=True)
 
             audit_log = DefenseAuditLogModel(
                 log_id=f"audit-{uuid.uuid4().hex[:12]}",
@@ -177,12 +176,12 @@ class RollbackManager:
 
         return self._model_to_planned(model)
 
-    def check_and_expire_due_actions(self, tenant_id: Optional[str] = None) -> List[str]:
+    def check_and_expire_due_actions(self, tenant_id: str | None = None) -> list[str]:
         """
         Scans for verified active actions whose TTL has expired and rolls them back.
         Returns list of rolled back action IDs.
         """
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         query = (
             self.db.query(DefenseActionModel)
             .filter(
@@ -206,8 +205,8 @@ class RollbackManager:
                     rationale="Automated rollback: Action Time-to-Live (TTL) has expired.",
                 )
                 expired_ids.append(act.action_id)
-            except Exception as e:
-                logger.error("RollbackManager: Failed rolling back expired action '%s': %s", act.action_id, e)
+            except Exception:
+                logger.exception("RollbackManager: Failed rolling back expired action '%s'", act.action_id)
 
         return expired_ids
 
@@ -226,7 +225,11 @@ class RollbackManager:
             return WebhookContainmentAdapter()
 
     def _model_to_planned(self, model: DefenseActionModel) -> PlannedResponseAction:
-        from backend.schemas.defense import CredentialAuthority, ProtectionMode, TargetEntityType
+        from backend.schemas.defense import (
+            CredentialAuthority,
+            ProtectionMode,
+            TargetEntityType,
+        )
         return PlannedResponseAction(
             action_id=model.action_id,
             tenant_id=model.tenant_id,

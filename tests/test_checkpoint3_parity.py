@@ -23,21 +23,18 @@ side-by-side against IDENTICAL event sequences to verify behavioral parity:
    - Replay validation of legacy and declarative candidate rules
 """
 
-import pytest
 import datetime
-from typing import List
 
-from backend.schemas.events import CanonicalEvent
 from backend.detection.baseline import BruteForceLoginDetector
 from backend.detection.correlation import CrossServiceExfiltrationDetector
 from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
+from backend.detection.replay import ReplayValidationEngine
 from backend.schemas.declarative_spec import (
     LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
     LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
 )
-from backend.detection.replay import ReplayValidationEngine
+from backend.schemas.events import CanonicalEvent
 from backend.schemas.rules import DeclarativeRule
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -48,9 +45,9 @@ def make_failed_login(
     ip: str = "203.0.113.88",
     tenant_id: str = "tenant-alpha",
     seconds_offset: int = 0,
-    base_time: datetime.datetime = None,
+    base_time: datetime.datetime | None = None,
 ) -> CanonicalEvent:
-    t0 = base_time or datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = base_time or datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
     return CanonicalEvent(
         event_id=event_id,
         tenant_id=tenant_id,
@@ -68,14 +65,14 @@ def make_failed_login(
 def make_exfil_sequence(
     trace_id: str = "trace-exfil-parity",
     tenant_id: str = "tenant-alpha",
-    base_time: datetime.datetime = None,
+    base_time: datetime.datetime | None = None,
     time_offsets: tuple = (0, 5, 15),
     internal_path: str = "/api/v1/internal/export",
     worker_anomaly: bool = True,
     db_table: str = "credit_cards",
     rows_affected: int = 50000,
-) -> List[CanonicalEvent]:
-    t0 = base_time or datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+) -> list[CanonicalEvent]:
+    t0 = base_time or datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
     ev1 = CanonicalEvent(
         event_id=f"ev-api-{trace_id}",
         tenant_id=tenant_id,
@@ -129,7 +126,7 @@ def test_bruteforce_parity_positive_attack_stream():
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
     )
 
-    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
 
     # First 4 attempts: Neither must trigger
     for i in range(1, 5):
@@ -173,7 +170,7 @@ def test_bruteforce_parity_severity_escalation_and_alert_storm_control():
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
     )
 
-    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
 
     generic_findings = []
     legacy_findings = []
@@ -241,7 +238,7 @@ def test_bruteforce_parity_tenant_isolation():
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
     )
 
-    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
 
     # Tenant Alpha sends 3 failures
     for i in range(1, 4):

@@ -16,31 +16,26 @@ Proves:
 12. TTL expiration and server-time expiry.
 """
 
-import pytest
 import datetime
-import uuid
-import threading
-import time
 import multiprocessing
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import fakeredis
+import pytest
 from fakeredis import TcpFakeServer
-import redis
 
+from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
 from backend.detection.state_store import (
-    BaseCorrelationStore,
     InMemoryCorrelationStateStore,
     RedisCorrelationStateStore,
     RedisStateError,
 )
-from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
 from backend.schemas.declarative_spec import (
     LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
     LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
 )
 from backend.schemas.events import CanonicalEvent
-
 
 # -----------------------------------------------------------------------------
 # Fixtures
@@ -80,7 +75,7 @@ def test_in_memory_behavior_preserved():
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
         state_store=store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     findings = []
     for i in range(5):
         ev = CanonicalEvent(
@@ -117,7 +112,7 @@ def test_redis_threshold_parity(redis_store):
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     findings = []
 
     # Attempts 1 to 15
@@ -165,7 +160,7 @@ def test_redis_sequence_parity(redis_store):
         spec=LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     trace = "trc-seq-parity-101"
 
     ev1 = CanonicalEvent(
@@ -258,7 +253,7 @@ def test_multiprocess_distributed_detection_over_redis(fake_redis_server):
     p1.start()
     p2.start()
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
 
     # 1. Threshold: 8 attempts distributed round-robin (4 to p1, 4 to p2)
     for i in range(8):
@@ -307,8 +302,8 @@ def test_multiprocess_distributed_detection_over_redis(fake_redis_server):
     q1.put(None)
     q2.put(None)
 
-    w1_id, w1_findings = res_q.get(timeout=10)
-    w2_id, w2_findings = res_q.get(timeout=10)
+    _w1_id, w1_findings = res_q.get(timeout=10)
+    _w2_id, w2_findings = res_q.get(timeout=10)
     p1.join()
     p2.join()
 
@@ -338,7 +333,7 @@ def test_redis_concurrent_updates_atomic(redis_store):
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     findings = []
     lock = threading.Lock()
 
@@ -381,7 +376,7 @@ def test_redis_duplicate_events_idempotent(redis_store):
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     ev = CanonicalEvent(
         event_id="ev-duplicate-constant",
         schema_version="1.0.0",
@@ -412,7 +407,7 @@ def test_redis_out_of_order_events(redis_store):
         spec=LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     trace = "trc-ooo-redis"
 
     ev3 = CanonicalEvent(
@@ -456,7 +451,7 @@ def test_redis_tenant_isolation(redis_store):
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
 
     # 4 attempts for tenant-alpha
     for i in range(4):
@@ -508,7 +503,7 @@ def test_redis_rule_version_isolation(redis_store):
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
 
     # 4 attempts evaluated on v1
     for i in range(4):
@@ -558,7 +553,7 @@ def test_redis_connection_failure_and_degraded_status():
         state_store=bad_store,
     )
     ev = CanonicalEvent(
-        event_id="ev-fail-1", schema_version="1.0.0", timestamp=datetime.datetime.now(datetime.timezone.utc),
+        event_id="ev-fail-1", schema_version="1.0.0", timestamp=datetime.datetime.now(datetime.UTC),
         app_id="app-1", tenant_id="tenant-alpha", service_id="api-service",
         event_type="auth.login_failed", severity="medium", source_resource="10.0.0.1",
         attributes={"client_ip": "10.0.0.1"},
@@ -580,7 +575,7 @@ def test_redis_ttl_expiration(redis_store):
         spec=LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
         state_store=redis_store,
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     ev = CanonicalEvent(
         event_id="ev-ttl-1", schema_version="1.0.0", timestamp=now,
         app_id="app-1", tenant_id="tenant-alpha", service_id="api-service",

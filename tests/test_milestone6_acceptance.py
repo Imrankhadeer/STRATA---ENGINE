@@ -14,18 +14,17 @@ Proves the complete 10-step lifecycle and execution loop:
 10. Confirm that the disabled/rolled-back version no longer executes.
 """
 
-import uuid
 import datetime
-import pytest
-from unittest.mock import patch, MagicMock, AsyncMock
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from backend.schemas.investigation import (
-    InvestigationFinding,
-    Hypothesis,
     CandidateDetectorRule,
     EvidenceCitation,
+    Hypothesis,
+    InvestigationFinding,
 )
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
 
 def test_milestone6_complete_acceptance_loop(client, auth_headers):
@@ -85,13 +84,13 @@ def test_milestone6_complete_acceptance_loop(client, auth_headers):
                     EvidenceCitation(
                         event_id=supporting_event_ids[0],
                         service_id="api-service",
-                        timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                        timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
                         relevance="Triggered export request",
                     ),
                     EvidenceCitation(
                         event_id=supporting_event_ids[2],
                         service_id="database-service",
-                        timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                        timestamp=datetime.datetime.now(datetime.UTC).isoformat(),
                         relevance="Exfiltrated 50,000 credit card records",
                     ),
                 ],
@@ -143,7 +142,7 @@ def test_milestone6_complete_acceptance_loop(client, auth_headers):
 
     rule_get = client.get(f"/api/v1/rules/{rule_id}", headers=auth_headers).json()
     assert rule_get["status"] == "validated"
-    print(f"Step 4 OK: Validation replay passed with 0 FPs across benchmark scenarios, status='validated'")
+    print("Step 4 OK: Validation replay passed with 0 FPs across benchmark scenarios, status='validated'")
 
     print("\n--- STEP 5: Approve and activate the passing rule ---")
     app_resp = client.post(
@@ -161,7 +160,7 @@ def test_milestone6_complete_acceptance_loop(client, auth_headers):
 
     print("\n--- STEP 6: Replay attack through actual ingestion pipeline (/v1/events) ---")
     attack_trace_2 = f"trace-acc-replay-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     attack_events = [
         {
             "event_id": f"ev-rep-api-{uuid.uuid4().hex[:8]}",
@@ -244,7 +243,7 @@ def test_milestone6_complete_acceptance_loop(client, auth_headers):
 
     print("\n--- STEP 9: Replay attack again ---")
     attack_trace_3 = f"trace-acc-disabled-{uuid.uuid4().hex[:8]}"
-    now_3 = datetime.datetime.now(datetime.timezone.utc)
+    now_3 = datetime.datetime.now(datetime.UTC)
     attack_events_3 = [
         {
             "event_id": f"ev-dis-api-{uuid.uuid4().hex[:8]}",

@@ -8,18 +8,18 @@ Verifies:
 - GET /api/v1/demo/session (dev-only bootstrap, production gating)
 """
 
-import pytest
 import datetime
 from unittest.mock import patch
 
-from backend.models import SecurityFinding, Tenant, ApiKey
-from backend.core.auth import hash_api_key
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+import pytest
+
+from backend.models import SecurityFinding, Tenant
+from tests.conftest import TEST_TENANT_ID
 
 
 @pytest.fixture
 def seed_findings(db_session):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     # Finding 1 for TEST_TENANT_ID (Alpha)
     f1 = SecurityFinding(
         finding_id="find-alpha-001",
@@ -260,21 +260,23 @@ def test_simulation_gated_in_production(client, auth_headers):
             json={"scenario": "exfiltration"},
         )
         assert res.status_code == 403
-        assert "strictly disabled in production" in res.json()["detail"]
+        assert "development mode" in res.json()["detail"]
 
 
-def test_demo_session_bootstrap(client):
-    res = client.get("/api/v1/demo/session")
-    assert res.status_code == 200
-    data = res.json()
-    assert data["api_key"] == "ce_live_test_api_key_secret_12345"
-    assert data["tenant_id"] == "tenant-alpha"
+def test_demo_session_removed(client):
+    assert client.get("/api/v1/demo/session").status_code == 404
 
 
-def test_demo_session_gated_in_production(client):
-    with patch("backend.api.simulation.settings.ENVIRONMENT", "production"):
-        res = client.get("/api/v1/demo/session")
-        assert res.status_code == 403
+def test_simulation_not_mounted_outside_development():
+    from fastapi import FastAPI
+
+    from backend.main import mount_local_simulation
+
+    for environment in ('production', 'staging'):
+        target = FastAPI()
+        with patch('backend.config.settings.ENVIRONMENT', environment):
+            mount_local_simulation(target)
+        assert not any(route.path.startswith('/api/v1/') for route in target.routes)
 
 
 def test_root_serves_landing_page(client):

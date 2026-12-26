@@ -10,13 +10,11 @@ Endpoints:
 
 import datetime
 import uuid
-from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.db.session import get_db
-from backend.models import ApiKey
 from backend.core.auth import (
     ALL_PERMISSIONS,
     AuthContext,
@@ -25,6 +23,8 @@ from backend.core.auth import (
     get_current_auth,
     require_permission,
 )
+from backend.db.session import get_db
+from backend.models import ApiKey
 from backend.ops.bus import ops_bus
 
 router = APIRouter(prefix="/api/v1/keys", tags=["API Key Lifecycle"])
@@ -40,13 +40,13 @@ class CreateApiKeyRequest(BaseModel):
         pattern=r"^[a-zA-Z0-9_\-\.]+$",
         description="Application identifier for which the key is issued",
     )
-    expires_in_days: Optional[int] = Field(
+    expires_in_days: int | None = Field(
         default=None,
         ge=1,
         le=365,
         description="Optional expiration in days (1 to 365)",
     )
-    scopes: Optional[List[str]] = Field(
+    scopes: list[str] | None = Field(
         default=None,
         description="Optional list of RBAC permissions. Defaults to ['events:ingest']",
     )
@@ -58,9 +58,9 @@ class CreateApiKeyResponse(BaseModel):
     app_id: str
     api_key: str  # Raw secret, only exposed once upon creation
     key_prefix: str
-    scopes: List[str] = Field(default_factory=list)
+    scopes: list[str] = Field(default_factory=list)
     created_at: str
-    expires_at: Optional[str]
+    expires_at: str | None
     message: str = "Store this API key securely. It will not be shown again."
 
 
@@ -70,9 +70,9 @@ class ApiKeyInfoResponse(BaseModel):
     app_id: str
     key_prefix: str
     is_active: bool
-    scopes: List[str] = Field(default_factory=list)
+    scopes: list[str] = Field(default_factory=list)
     created_at: str
-    expires_at: Optional[str]
+    expires_at: str | None
 
 
 class RevokeApiKeyResponse(BaseModel):
@@ -90,9 +90,9 @@ class RotateApiKeyResponse(BaseModel):
     app_id: str
     new_api_key: str  # Raw secret, only exposed once upon rotation
     key_prefix: str
-    scopes: List[str] = Field(default_factory=list)
+    scopes: list[str] = Field(default_factory=list)
     created_at: str
-    expires_at: Optional[str]
+    expires_at: str | None
     message: str = "Old key revoked. Store this new API key securely. It will not be shown again."
 
 
@@ -115,13 +115,13 @@ def create_api_key(
             if s not in ALL_PERMISSIONS and s != "*":
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Invalid scope '{s}'. Allowed scopes: {sorted(list(ALL_PERMISSIONS))}",
+                    detail=f"Invalid scope '{s}'. Allowed scopes: {sorted(ALL_PERMISSIONS)}",
                 )
         effective_scopes = payload.scopes
     else:
         effective_scopes = [Permission.EVENTS_INGEST]
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     raw_key, key_hash = generate_api_key(tenant_id=auth.tenant_id, app_id=payload.app_id)
     key_prefix = raw_key[:12]  # e.g., 'ce_live_...'
 
@@ -166,7 +166,7 @@ def create_api_key(
     )
 
 
-@router.get("", response_model=List[ApiKeyInfoResponse])
+@router.get("", response_model=list[ApiKeyInfoResponse])
 def list_api_keys(
     auth: AuthContext = Depends(get_current_auth),
     db: Session = Depends(get_db),
@@ -269,7 +269,7 @@ def rotate_api_key(
     old_key.is_active = False
 
     # 2. Generate a new key for the same application, preserving existing scopes
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     raw_key, key_hash = generate_api_key(tenant_id=auth.tenant_id, app_id=old_key.app_id)
     key_prefix = raw_key[:12]
     new_key_id = f"key-{uuid.uuid4().hex[:12]}"

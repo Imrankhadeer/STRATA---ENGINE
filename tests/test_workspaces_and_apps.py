@@ -1,12 +1,9 @@
 import uuid
-import pytest
-from starlette.testclient import TestClient
-from sqlalchemy.orm import Session
 
-from backend.main import app
-from backend.db.session import engine
-from backend.models import UserModel, Tenant, WorkspaceMemberModel, ApplicationModel, ApiKey
+from starlette.testclient import TestClient
+
 from backend.core.email import email_service
+from backend.main import app
 
 client = TestClient(app)
 

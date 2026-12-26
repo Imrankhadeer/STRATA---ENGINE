@@ -1,10 +1,10 @@
+import json
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
-import uuid
-import json
+from typing import Any
 
-from .security import sanitize_attributes, MAX_PAYLOAD_BYTES
+from .security import MAX_PAYLOAD_BYTES, sanitize_attributes
 
 
 @dataclass
@@ -13,19 +13,19 @@ class Event:
     app_id: str
     service_id: str
     event_id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))  # noqa: UP017 - Python 3.10 support.
     severity: str = "info"
-    source_resource: Optional[str] = None
-    target_resource: Optional[str] = None
-    trace_id: Optional[str] = None
-    request_id: Optional[str] = None
-    attributes: Dict[str, Any] = field(default_factory=dict)
-    provenance: Dict[str, Any] = field(default_factory=dict)
+    source_resource: str | None = None
+    target_resource: str | None = None
+    trace_id: str | None = None
+    request_id: str | None = None
+    attributes: dict[str, Any] = field(default_factory=dict)
+    provenance: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self, auto_sanitize: bool = True) -> Dict[str, Any]:
+    def to_dict(self, auto_sanitize: bool = True) -> dict[str, Any]:
         ts = self.timestamp
         if ts.tzinfo is None:
-            ts = ts.replace(tzinfo=timezone.utc)
+            ts = ts.replace(tzinfo=timezone.utc)  # noqa: UP017 - Python 3.10 support.
 
         attrs = sanitize_attributes(self.attributes) if auto_sanitize else self.attributes
         prov = sanitize_attributes(self.provenance) if auto_sanitize else self.provenance

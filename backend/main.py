@@ -10,30 +10,32 @@ if SDK_DIR not in sys.path:
     sys.path.insert(0, SDK_DIR)
 
 import logging
-from fastapi import FastAPI, Depends, status
-from fastapi.responses import JSONResponse, FileResponse, Response
-from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
-from sqlalchemy import text
 
-from backend.config import settings
-from backend.db.session import get_db, Base, engine
-from backend.api.ingest import router as ingest_router
-from backend.api.investigations import router as investigations_router
-from backend.api.rules import router as rules_router
-from backend.api.findings import router as findings_router
-from backend.api.simulation import router as simulation_router
-from backend.api.ops import router as ops_router
-from backend.api.keys import router as keys_router
-from backend.api.events import router as events_router
-from backend.api.defense import router as defense_router
-from backend.api.incidents import router as incidents_router
-from backend.api.threat_intel import router as threat_intel_router
-from backend.api.auth import router as auth_router
-from backend.api.workspaces import router as workspaces_router
+from fastapi import Depends, FastAPI, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
 from backend.api.apps import router as apps_router
 from backend.api.assistant import router as assistant_router
+from backend.api.auth import router as auth_router
+from backend.api.defense import router as defense_router
+from backend.api.events import router as events_router
+from backend.api.findings import router as findings_router
+from backend.api.incidents import router as incidents_router
+from backend.api.ingest import router as ingest_router
+from backend.api.investigations import router as investigations_router
+from backend.api.keys import router as keys_router
+from backend.api.ops import router as ops_router
+from backend.api.rules import router as rules_router
+from backend.api.threat_intel import router as threat_intel_router
+from backend.api.workspaces import router as workspaces_router
+from backend.config import settings
 from backend.core.auth import AuthContext, Permission, require_permission
+from backend.core.provisioning import provision_tenant
+from backend.db.session import Base, engine, get_db
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
@@ -54,9 +56,8 @@ app = FastAPI(
 # Secure CORS: Support explicitly configured origins and Vercel domains
 raw_cors = os.getenv("ALLOWED_CORS_ORIGINS", settings.ALLOWED_CORS_ORIGINS)
 allowed_origins = [o.strip() for o in raw_cors.split(",") if o.strip()]
-if settings.ENVIRONMENT.lower() == "development":
-    if "null" not in allowed_origins:
-        allowed_origins.append("null")
+if settings.ENVIRONMENT.lower() == "development" and "null" not in allowed_origins:
+    allowed_origins.append("null")
 
 cors_kwargs = {
     "allow_origins": allowed_origins,
@@ -103,8 +104,13 @@ app.include_router(ingest_router)
 app.include_router(investigations_router)
 app.include_router(rules_router)
 app.include_router(findings_router)
-if settings.ENVIRONMENT == 'development' or getattr(settings, 'ALLOW_SIMULATION_API', False):
-    app.include_router(simulation_router)
+def mount_local_simulation(target: FastAPI) -> None:
+    if settings.simulation_enabled:
+        from backend.api.simulation import router as simulation_router
+        target.include_router(simulation_router)
+
+
+mount_local_simulation(app)
 app.include_router(ops_router)
 app.include_router(keys_router)
 app.include_router(events_router)
@@ -130,6 +136,8 @@ def startup_db_init():
 
     from backend.config import validate_production_settings as _validate_prod
     _validate_prod()
+    if settings.requires_redis and _redis_status() != "connected":
+        raise RuntimeError("Required Redis is unavailable.")
     """Ensure tables exist, and only seed default dev tenant/key in development mode."""
     # Fail fast if PostgreSQL is unreachable
     try:
@@ -141,9 +149,9 @@ def startup_db_init():
 
     # In production and staging, verify that required Alembic database migrations have succeeded
     if settings.ENVIRONMENT in ("production", "staging"):
+        from alembic.config import Config
         from alembic.runtime.migration import MigrationContext
         from alembic.script import ScriptDirectory
-        from alembic.config import Config
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         alembic_cfg = Config(os.path.join(base_dir, "alembic.ini"))
         script = ScriptDirectory.from_config(alembic_cfg)
@@ -165,8 +173,8 @@ def startup_db_init():
                 )
 
     try:
-        from backend.models import Tenant, ApiKey
-        from backend.core.auth import hash_api_key, ALL_PERMISSIONS
+        from backend.core.auth import hash_api_key
+        from backend.models import ApiKey, Tenant
         if settings.ENVIRONMENT == "development":
             Base.metadata.create_all(bind=engine)
         
@@ -176,24 +184,6 @@ def startup_db_init():
                 t = session.query(Tenant).filter(Tenant.id == "tenant-alpha").first()
                 if not t:
                     session.add(Tenant(id="tenant-alpha", name="Alpha Corp", is_active=True))
-                    session.commit()
-
-                raw_key = "ce_live_test_api_key_secret_12345"
-                h = hash_api_key(raw_key)
-                k = session.query(ApiKey).filter(ApiKey.key_hash == h).first()
-                if not k:
-                    session.add(ApiKey(
-                        id="key-001",
-                        tenant_id="tenant-alpha",
-                        app_id="payments-api",
-                        key_hash=h,
-                        key_prefix="ce_live_",
-                        is_active=True,
-                        scopes=list(ALL_PERMISSIONS),
-                    ))
-                    session.commit()
-                else:
-                    k.scopes = list(ALL_PERMISSIONS)
                     session.commit()
 
                 from backend.models import TenantDefensePolicyModel
@@ -207,11 +197,10 @@ def startup_db_init():
                         configuration={"default_mode": "observe"},
                     ))
                     session.commit()
-            logger.info("Development database initialized with sandbox baseline credentials.")
-        else:
+            logger.info("Development database initialized without seeded credentials.")
+        elif settings.ENVIRONMENT.lower() in ("production", "staging"):
             # Production/Staging mode: Safe first-time bootstrap if database is empty
             with Session(engine) as session:
-                from backend.models import TenantDefensePolicyModel
                 tenant_count = session.query(Tenant).count()
                 if tenant_count == 0:
                     tenant_id = settings.INITIAL_TENANT_ID or "tenant-alpha"
@@ -222,9 +211,7 @@ def startup_db_init():
                         )
                     key_hash = hash_api_key(admin_key)
 
-                    t = Tenant(id=tenant_id, name="Default Organization", is_active=True)
-                    session.add(t)
-                    session.flush()
+                    provision_tenant(session, tenant_id, "Default Organization")
 
                     k = ApiKey(
                         id="key-admin-001",
@@ -237,14 +224,6 @@ def startup_db_init():
                     )
                     session.add(k)
 
-                    pol = TenantDefensePolicyModel(
-                        id="pol-admin-001",
-                        tenant_id=tenant_id,
-                        default_mode="observe",
-                        is_active=True,
-                        configuration={"default_mode": "observe"},
-                    )
-                    session.add(pol)
                     session.commit()
 
                     logger.info("Production bootstrap: Seeded initial organization and admin key.")
@@ -343,34 +322,36 @@ async def favicon_png():
 
 
 
+def _redis_status() -> str:
+    if not settings.REDIS_URL:
+        return "not_configured"
+    try:
+        import redis
+        timeout = settings.REDIS_STATE_TIMEOUT_MS / 1000
+        with redis.from_url(settings.REDIS_URL, socket_timeout=timeout, socket_connect_timeout=timeout) as client:
+            return "connected" if client.ping() else "unhealthy"
+    except (redis.RedisError, ValueError):
+        logger.warning("Redis readiness ping failed")
+        return "unhealthy"
+
+
 @app.get("/health", tags=["health"])
 @app.get("/api/v1/ops/health", tags=["health"])
-async def health_check(db: Session = Depends(get_db)):
+def health_check(db: Session = Depends(get_db)):
     """
     Health check endpoint verifying backend liveness, database connectivity, and Redis availability.
     """
     db_status = "connected"
     try:
         db.execute(text("SELECT 1"))
-    except Exception as e:
-        logger.error("Health check DB query failure: %s", str(e))
+    except SQLAlchemyError:
+        logger.error("Health check DB query failed")
         db_status = "unhealthy"
 
-    redis_status = "not_configured"
-    if settings.REDIS_URL:
-        try:
-            import redis
-            r = redis.from_url(settings.REDIS_URL, socket_timeout=1.0)
-            if r.ping():
-                redis_status = "connected"
-            else:
-                redis_status = "unhealthy"
-        except Exception as e:
-            logger.error("Health check Redis ping failure: %s", str(e))
-            redis_status = "unhealthy"
+    redis_status = _redis_status()
 
     is_db_ok = db_status == "connected"
-    is_redis_ok = (redis_status == "connected") if (settings.REDIS_REQUIRED or settings.ENVIRONMENT in ("production", "staging")) else True
+    is_redis_ok = not settings.requires_redis or redis_status == "connected"
 
     overall_status = "ok" if (is_db_ok and is_redis_ok) else "degraded"
     status_code = status.HTTP_200_OK if overall_status == "ok" else status.HTTP_503_SERVICE_UNAVAILABLE

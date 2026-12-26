@@ -2,18 +2,17 @@
 Factory for creating the configured BaseInvestigator.
 """
 
-from typing import Optional
 from backend.config import settings
 from backend.investigation.adapters import (
     BaseInvestigator,
-    MockInvestigator,
     MetaModelInvestigator,
-    OpenAICompatibleInvestigator,
+    MockInvestigator,
     MuseInvestigator,
+    OpenAICompatibleInvestigator,
 )
 
 
-def get_investigator(provider_override: Optional[str] = None) -> BaseInvestigator:
+def get_investigator(provider_override: str | None = None) -> BaseInvestigator:
     """
     Returns the configured BaseInvestigator instance.
     Supports runtime override or fallback to application settings.

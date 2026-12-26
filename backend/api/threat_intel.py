@@ -8,7 +8,6 @@ Provides endpoints for:
 """
 
 import logging
-from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -31,10 +30,10 @@ logger = logging.getLogger("cyber_engine.api.threat_intel")
 router = APIRouter(prefix="/api/v1/threat-intelligence", tags=["Threat Intelligence"])
 
 
-@router.get("", response_model=List[ThreatIntelIocResponse])
+@router.get("", response_model=list[ThreatIntelIocResponse])
 async def list_iocs(
-    ioc_type: Optional[IocType] = None,
-    is_active: Optional[bool] = Query(None),
+    ioc_type: IocType | None = None,
+    is_active: bool | None = Query(None),
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(require_permission(Permission.THREAT_INTEL_READ)),

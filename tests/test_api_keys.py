@@ -12,11 +12,11 @@ Validates:
 8. Expired keys are rejected server-side.
 """
 
-import pytest
 import datetime
-from backend.models import ApiKey, Tenant
+
 from backend.core.auth import hash_api_key
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID, RAW_TEST_API_KEY
+from backend.models import ApiKey, Tenant
+from tests.conftest import TEST_TENANT_ID
 
 
 def test_unauthenticated_keys_access_rejected(client):
@@ -125,7 +125,7 @@ def test_api_key_tenant_isolation(client, auth_headers, db_session):
         key_hash=hash_api_key(raw_key_b),
         key_prefix="ce_live_brav",
         is_active=True,
-        created_at=datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None),
+        created_at=datetime.datetime.now(datetime.UTC).replace(tzinfo=None),
     )
     db_session.add(key_b)
     db_session.commit()
@@ -153,7 +153,7 @@ def test_api_key_tenant_isolation(client, auth_headers, db_session):
 def test_expired_api_key_rejected(client, db_session):
     # Seed an already expired key for TEST_TENANT_ID
     raw_expired_key = "ce_live_expired_key_1122334455667788"
-    past_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2)
+    past_time = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=2)
     key_rec = ApiKey(
         id="key-expired-001",
         tenant_id=TEST_TENANT_ID,

@@ -7,13 +7,12 @@ computes affected service footprints, and calculates real-time MITRE ATT&CK matr
 
 import datetime
 import logging
-from typing import Any, Dict, List, Set
+from typing import Any
 
-from sqlalchemy import cast, func, or_, String
+from sqlalchemy import String, cast, func, or_
 from sqlalchemy.orm import Session
 
 from backend.models import (
-    DeclarativeRuleModel,
     EventModel,
     SecurityFinding,
     ThreatIntelIocModel,
@@ -27,7 +26,7 @@ from backend.schemas.threat_intel import (
 
 logger = logging.getLogger("cyber_engine.threat_intel.matcher")
 
-BASELINE_MITRE_MATRIX: List[Dict[str, Any]] = [
+BASELINE_MITRE_MATRIX: list[dict[str, Any]] = [
     {
         "technique_id": "T1078",
         "technique_name": "Valid Accounts / Credential Abuse",
@@ -82,7 +81,7 @@ class ThreatIntelMatcher:
         limit: int = 50,
     ) -> ThreatIntelMatchResult:
         q_clean = query.strip()
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         start_time = now - datetime.timedelta(hours=time_window_hours)
 
         # 1. Match against registered IOCs
@@ -102,7 +101,7 @@ class ThreatIntelMatcher:
 
         matched_iocs = [ThreatIntelIocResponse.model_validate(m) for m in matched_ioc_models]
 
-        mitre_techs: Set[str] = set()
+        mitre_techs: set[str] = set()
         for ioc in matched_iocs:
             if ioc.mitre_techniques:
                 mitre_techs.update(ioc.mitre_techniques)
@@ -128,8 +127,8 @@ class ThreatIntelMatcher:
         matched_events_count = event_query.count()
         events = event_query.limit(limit).all()
 
-        services: Set[str] = set()
-        formatted_events: List[Dict[str, Any]] = []
+        services: set[str] = set()
+        formatted_events: list[dict[str, Any]] = []
 
         for ev in events:
             if ev.service_id:
@@ -157,12 +156,12 @@ class ThreatIntelMatcher:
             matched_iocs=matched_iocs,
             matched_events_count=matched_events_count,
             matched_events=formatted_events,
-            affected_services=sorted(list(services)),
-            mitre_techniques=sorted(list(mitre_techs)),
+            affected_services=sorted(services),
+            mitre_techniques=sorted(mitre_techs),
         )
 
     def get_mitre_coverage(self, tenant_id: str) -> MitreCoverageResponse:
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
 
         # Fetch active findings grouped by detector_id
         finding_counts_rows = (
@@ -185,12 +184,12 @@ class ThreatIntelMatcher:
             )
             .all()
         )
-        technique_ioc_map: Dict[str, int] = {}
+        technique_ioc_map: dict[str, int] = {}
         for ioc in iocs:
             for tech in (ioc.mitre_techniques or []):
                 technique_ioc_map[tech] = technique_ioc_map.get(tech, 0) + 1
 
-        techniques_summaries: List[MitreTechniqueSummary] = []
+        techniques_summaries: list[MitreTechniqueSummary] = []
 
         for item in BASELINE_MITRE_MATRIX:
             tech_id = item["technique_id"]

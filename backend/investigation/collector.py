@@ -5,9 +5,10 @@ Assembles correlated event timelines, preceding actor context, and service
 boundaries across multi-service traces to construct the investigation context.
 """
 
-from typing import List, Dict, Any, Optional
-from sqlalchemy.orm import Session
 import datetime
+from typing import Any
+
+from sqlalchemy.orm import Session
 
 from backend.models import EventModel, SecurityFinding
 from backend.schemas.investigation import InvestigationContext
@@ -21,7 +22,7 @@ class EvidenceCollector:
     def __init__(self, db: Session):
         self.db = db
 
-    def assemble_context(self, finding_id: str) -> Optional[InvestigationContext]:
+    def assemble_context(self, finding_id: str) -> InvestigationContext | None:
         finding = self.db.query(SecurityFinding).filter(
             SecurityFinding.finding_id == finding_id
         ).first()
@@ -33,7 +34,7 @@ class EvidenceCollector:
             trace_id = finding.evidence.get("trace_id")
 
         # Query all events matching this trace_id and tenant_id
-        events: List[EventModel] = []
+        events: list[EventModel] = []
         if trace_id:
             events = self.db.query(EventModel).filter(
                 EventModel.tenant_id == finding.tenant_id,
@@ -49,7 +50,7 @@ class EvidenceCollector:
             if anchored:
                 events = [anchored]
 
-        timeline: List[Dict[str, Any]] = [
+        timeline: list[dict[str, Any]] = [
             {
                 "event_id": e.event_id,
                 "timestamp": e.timestamp.isoformat(),
@@ -62,8 +63,8 @@ class EvidenceCollector:
             for e in events
         ]
 
-        services = sorted(list({e.service_id for e in events if e.service_id}))
-        actors = sorted(list({e.source_resource for e in events if e.source_resource}))
+        services = sorted({e.service_id for e in events if e.service_id})
+        actors = sorted({e.source_resource for e in events if e.source_resource})
 
         return InvestigationContext(
             finding_id=finding.finding_id,
@@ -82,14 +83,14 @@ class EvidenceCollector:
         tenant_id: str,
         query: str,
         finding_id: str,
-        target_service: Optional[str] = None,
-        target_entity: Optional[str] = None,
-        trace_id: Optional[str] = None,
+        target_service: str | None = None,
+        target_entity: str | None = None,
+        trace_id: str | None = None,
         limit: int = 50,
     ) -> InvestigationContext:
         # Collect factual pipeline and telemetry store metrics
         total_events_in_db = self.db.query(EventModel).filter(EventModel.tenant_id == tenant_id).count()
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         one_hour_ago = now - datetime.timedelta(hours=1)
         recent_events_1h = self.db.query(EventModel).filter(
             EventModel.tenant_id == tenant_id,
@@ -130,10 +131,10 @@ class EvidenceCollector:
                 (EventModel.source_resource == target_entity) | (EventModel.target_resource == target_entity)
             )
 
-        events: List[EventModel] = event_query.order_by(EventModel.timestamp.desc()).limit(limit).all()
+        events: list[EventModel] = event_query.order_by(EventModel.timestamp.desc()).limit(limit).all()
         events = sorted(events, key=lambda e: e.timestamp)
 
-        timeline: List[Dict[str, Any]] = [
+        timeline: list[dict[str, Any]] = [
             {
                 "event_id": e.event_id,
                 "timestamp": e.timestamp.isoformat(),
@@ -146,8 +147,8 @@ class EvidenceCollector:
             for e in events
         ]
 
-        services = sorted(list({e.service_id for e in events if e.service_id})) or active_services
-        actors = sorted(list({e.source_resource for e in events if e.source_resource}))
+        services = sorted({e.service_id for e in events if e.service_id}) or active_services
+        actors = sorted({e.source_resource for e in events if e.source_resource})
 
         return InvestigationContext(
             finding_id=finding_id,

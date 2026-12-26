@@ -9,27 +9,32 @@ Provides:
 - Full tenant boundary isolation
 """
 
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field
-from pydantic import ValidationError
-import logging
 import datetime
+import logging
+from typing import Any
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy.orm import Session
+
+from backend.core.auth import (
+    AuthContext,
+    Permission,
+    get_current_auth,
+    require_permission,
+)
 from backend.db.session import get_db
-from backend.core.auth import get_current_auth, AuthContext, Permission, require_permission
+from backend.detection.registry import runtime_rule_registry
+from backend.detection.replay import ReplayValidationEngine
 from backend.models import DeclarativeRuleModel
+from backend.ops.bus import ops_bus
 from backend.schemas.rules import (
-    DeclarativeRule,
-    ReplayValidationMetrics,
     ApprovalRecord,
+    DeclarativeRule,
     DisableRuleRequest,
+    ReplayValidationMetrics,
     RollbackRuleRequest,
 )
-from backend.detection.replay import ReplayValidationEngine
-from backend.detection.registry import runtime_rule_registry
-from backend.ops.bus import ops_bus
 
 router = APIRouter(prefix="/api/v1/rules", tags=["Rules Registry & Validation"])
 logger = logging.getLogger(__name__)
@@ -67,11 +72,11 @@ async def propose_candidate_rule(
             parameters=payload.parameters,
             status="proposed",
         )
-    except Exception as err:
+    except ValidationError as err:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Rule validation error: {err}",
-        )
+        ) from err
 
     db_rule = DeclarativeRuleModel(
         rule_id=rule_schema.rule_id,
@@ -307,7 +312,7 @@ async def activate_rule(
     history.append({
         "action": "activated",
         "by": auth.tenant_id,
-        "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "at": datetime.datetime.now(datetime.UTC).isoformat(),
         "status": "active",
     })
     version_history = list(metadata.get("version_history", []))
@@ -390,7 +395,7 @@ async def disable_rule(
     history.append({
         "action": "disabled",
         "by": auth.tenant_id,
-        "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "at": datetime.datetime.now(datetime.UTC).isoformat(),
         "status": "disabled",
         "reason": payload.reason,
     })
@@ -464,7 +469,7 @@ async def rollback_rule(
             "parameters": db_rule.parameters,
             "status": db_rule.status,
             "validation_metrics": db_rule.validation_metrics,
-            "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "created_at": datetime.datetime.now(datetime.UTC).isoformat(),
         })
 
     # Find target version snapshot if requested
@@ -502,7 +507,7 @@ async def rollback_rule(
         "to_version": new_ver,
         "restored_version_parameters": target_v_num,
         "by": auth.tenant_id,
-        "at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "at": datetime.datetime.now(datetime.UTC).isoformat(),
         "rationale": payload.rationale,
         "status": db_rule.status,
     })
@@ -543,7 +548,7 @@ async def rollback_rule(
     )
 
 
-@router.get("/{rule_id}/history", response_model=Dict[str, Any])
+@router.get("/{rule_id}/history", response_model=dict[str, Any])
 async def get_rule_history(
     rule_id: str,
     db: Session = Depends(get_db),
@@ -572,9 +577,9 @@ async def get_rule_history(
     }
 
 
-@router.get("", response_model=List[DeclarativeRule])
+@router.get("", response_model=list[DeclarativeRule])
 async def list_rules(
-    status_filter: Optional[str] = None,
+    status_filter: str | None = None,
     db: Session = Depends(get_db),
     auth: AuthContext = Depends(get_current_auth),
 ):
@@ -640,17 +645,18 @@ async def get_rule(
 
 from typing import Literal
 
+
 class GenerateRuleFromPromptRequest(BaseModel):
     prompt: str = Field(..., min_length=5, max_length=1000, description="Natural language description of detection rule")
     severity: Literal["low", "medium", "high", "critical"] = "high"
-    target_service: Optional[str] = None
+    target_service: str | None = None
 
 
 class GenerateRuleFromPromptResponse(BaseModel):
     rule: DeclarativeRule
     explanation: str
-    suggested_test_event: Dict[str, Any]
-    mitre_techniques: Optional[List[Dict[str, str]]] = None
+    suggested_test_event: dict[str, Any]
+    mitre_techniques: list[dict[str, str]] | None = None
 
 
 @router.post("/generate-from-prompt", response_model=GenerateRuleFromPromptResponse, status_code=status.HTTP_201_CREATED)
@@ -788,11 +794,11 @@ async def generate_rule_from_prompt(
             parameters=rule_params,
             status="proposed",
         )
-    except Exception as err:
+    except ValidationError as err:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Synthesized rule parameter validation failed: {err}",
-        )
+        ) from err
 
     db_rule = DeclarativeRuleModel(
         rule_id=rule_schema.rule_id,
