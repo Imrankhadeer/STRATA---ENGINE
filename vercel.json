@@ -6,19 +6,19 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "http://13.236.168.75:8000/api/:path*"
+      "destination": "http://20.219.112.55:8000/api/:path*"
     },
     {
       "source": "/v1/:path*",
-      "destination": "http://13.236.168.75:8000/v1/:path*"
+      "destination": "http://20.219.112.55:8000/v1/:path*"
     },
     {
       "source": "/health",
-      "destination": "http://13.236.168.75:8000/health"
+      "destination": "http://20.219.112.55:8000/health"
     },
     {
       "source": "/metrics",
-      "destination": "http://13.236.168.75:8000/metrics"
+      "destination": "http://20.219.112.55:8000/metrics"
     },
     {
       "source": "/",
