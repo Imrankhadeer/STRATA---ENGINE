@@ -184,10 +184,9 @@ class RedisIngestBlockAdapter(BaseDefenseAdapter):
     def rollback(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         tenant_id = action.tenant_id
         ip = action.target_entity_id.strip()
-
-        ingest_containment_filter.unblock_ip(tenant_id, ip)
-
         r = get_defense_redis_client()
+        if r is None and (action.execution_result or {}).get("redis_synced"):
+            return {"success": False, "error": "Redis is unavailable; the distributed IP block was not removed."}
         redis_removed = False
         if r is not None:
             try:
@@ -196,6 +195,9 @@ class RedisIngestBlockAdapter(BaseDefenseAdapter):
                 redis_removed = True
             except Exception:
                 logger.warning("RedisIngestBlockAdapter: Failed removing IP from Redis", exc_info=True)
+                return {"success": False, "error": "The distributed IP block could not be removed."}
+
+        ingest_containment_filter.unblock_ip(tenant_id, ip)
 
         logger.info(
             "RedisIngestBlockAdapter: Reverted IP block for '%s' (tenant: %s)",
@@ -261,16 +263,18 @@ class RedisRateLimitAdapter(BaseDefenseAdapter):
         tenant_id = action.tenant_id
         entity_id = action.target_entity_id.strip()
 
-        # Clear in-memory
-        ingest_containment_filter.set_rate_limit(tenant_id, entity_id, 999999, 1)
-
         r = get_defense_redis_client()
+        if r is None and (action.execution_result or {}).get("redis_synced"):
+            return {"success": False, "error": "Redis is unavailable; the distributed rate limit was not removed."}
         if r is not None:
             try:
                 rl_key = f"ternline:{tenant_id}:defense:ratelimit:{entity_id}"
                 r.delete(rl_key)
             except Exception:
                 logger.warning("RedisRateLimitAdapter: Failed deleting Redis rate limit", exc_info=True)
+                return {"success": False, "error": "The distributed rate limit could not be removed."}
+
+        ingest_containment_filter.clear_rate_limit(tenant_id, entity_id)
 
         logger.info(
             "RedisRateLimitAdapter: Reverted rate limit for '%s' (tenant: %s)",

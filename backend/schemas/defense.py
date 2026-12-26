@@ -310,7 +310,7 @@ class ActionRejectRequest(BaseModel):
 
 class ActionRollbackRequest(BaseModel):
     rationale: str = Field(..., min_length=3, max_length=1024, description="Audited operational rationale for rolling back containment.")
-    actor: str | None = Field(default=None, description="Optional actor identity override")
+    actor: str | None = Field(default=None, description="Optional actor assertion; must match the authenticated caller")
 
 
 

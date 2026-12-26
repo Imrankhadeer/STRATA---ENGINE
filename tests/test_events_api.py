@@ -83,6 +83,41 @@ def seed_events(db_session):
     return events
 
 
+@pytest.mark.parametrize(
+    ("counts", "window_hours", "expected"),
+    [
+        ([], 24, False),
+        ([1], 24, False),
+        ([4], 24, False),
+        ([6, 6, 6, 6], 4, False),
+        ([8], 2, False),
+        ([12, 1, 1, 1], 4, True),
+    ],
+)
+def test_trends_burst_needs_volume_and_baseline(client, auth_headers, db_session, counts, window_hours, expected):
+    now = datetime.datetime.now(datetime.UTC)
+    for hours_ago, count in enumerate(counts):
+        for index in range(count):
+            db_session.add(EventModel(
+                event_id=f"trend-test-{hours_ago}-{index}",
+                schema_version="1.0.0",
+                timestamp=now - datetime.timedelta(hours=hours_ago, minutes=30),
+                tenant_id=TEST_TENANT_ID,
+                app_id=TEST_APP_ID,
+                service_id="trend-fixture",
+                event_type="http.request.finished",
+                severity="info",
+            ))
+    db_session.commit()
+
+    response = client.get(f"/api/v1/events/trends?window_hours={window_hours}&interval_minutes=60", headers=auth_headers)
+    assert response.status_code == 200
+    report = response.json()
+    assert report["total_events"] == sum(counts)
+    assert report["anomaly_detected"] is expected
+    assert bool(report["anomaly_reason"]) is expected
+
+
 def test_event_recheck_uses_only_current_tenant_active_rules(client, auth_headers, seed_events, db_session):
     for tenant, state in [(TEST_TENANT_ID, 'active'), (TEST_TENANT_ID, 'disabled'), ('tenant-beta', 'active')]:
         db_session.add(DeclarativeRuleModel(

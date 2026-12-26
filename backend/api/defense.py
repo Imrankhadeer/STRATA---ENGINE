@@ -267,7 +267,7 @@ async def execute_defense_action(
     db: Session = Depends(get_db),
 ):
     """
-    Executes an approved or autonomous containment action.
+    Executes an approved containment action.
     Acquires tenant lock, records EXECUTING status in DB, dispatches to provider adapter,
     runs out-of-band verification, and registers TTL expiration.
     Requires permission: defense:actions:execute
@@ -290,15 +290,18 @@ async def rollback_defense_action(
     db: Session = Depends(get_db),
 ):
     """
-    Reverts an active or executing containment action.
+    Reverts an eligible containment action after dispatch has completed.
     Restores normal operational state, invokes provider adapter rollback,
     records immutable audit log, and publishes SSE notification.
     Requires permission: defense:actions:rollback
     """
-    from backend.defense.rollback import RollbackManager
+    from backend.defense.rollback import RollbackManager, RollbackStateError
+
+    actor_id = auth.operator_principal or f"key:{auth.app_id}"
+    if payload.actor is not None and payload.actor != actor_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Rollback actor must match the authenticated caller.")
     manager = RollbackManager(db)
     try:
-        actor_id = payload.actor or auth.operator_principal or f"key:{auth.app_id}"
         rolled_back = manager.rollback_action(
             action_id=action_id,
             tenant_id=auth.tenant_id,
@@ -306,6 +309,8 @@ async def rollback_defense_action(
             rationale=payload.rationale,
         )
         return rolled_back
+    except RollbackStateError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 

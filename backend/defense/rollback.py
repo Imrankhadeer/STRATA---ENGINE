@@ -34,6 +34,16 @@ from backend.schemas.defense import (
 
 logger = logging.getLogger("cyber_engine.defense.rollback")
 
+ROLLBACK_ELIGIBLE_STATUSES = {
+    ActionStatus.VERIFIED_ACTIVE.value,
+    ActionStatus.VERIFICATION_FAILED.value,
+    ActionStatus.ROLLBACK_FAILED.value,
+}
+
+
+class RollbackStateError(ValueError):
+    pass
+
 
 class RollbackManager:
     """
@@ -73,7 +83,7 @@ class RollbackManager:
         rationale: str,
     ) -> PlannedResponseAction:
         """
-        Reverts an active or executing containment action.
+        Reverts a containment action after dispatch and verification have completed.
         Dispatches to the corresponding adapter's rollback method.
         """
         model = (
@@ -82,6 +92,7 @@ class RollbackManager:
                 DefenseActionModel.action_id == action_id,
                 DefenseActionModel.tenant_id == tenant_id,
             )
+            .with_for_update()
             .first()
         )
         if not model:
@@ -89,9 +100,13 @@ class RollbackManager:
 
         now = datetime.datetime.now(datetime.UTC)
         from_status = model.status
+        if from_status not in ROLLBACK_ELIGIBLE_STATUSES:
+            raise RollbackStateError(f"Action cannot be rolled back from status '{from_status}'.")
 
         # Convert to PlannedResponseAction
         planned = self._model_to_planned(model)
+        model.status = ActionStatus.ROLLING_BACK.value
+        self.db.commit()
 
         # Select adapter
         adapter = self._get_adapter(planned)
@@ -99,7 +114,7 @@ class RollbackManager:
         # Execute rollback
         try:
             rollback_result = adapter.rollback(planned, self.db)
-            success = rollback_result.get("success", True)
+            success = rollback_result.get("success", False)
         except Exception as e:
             logger.exception("RollbackManager: Adapter rollback failed")
             rollback_result = {"success": False, "error": str(e)}
@@ -125,7 +140,7 @@ class RollbackManager:
                 tenant_id=tenant_id,
                 from_status=from_status,
                 to_status=ActionStatus.ROLLED_BACK.value,
-                transition_trigger="analyst_rollback" if "analyst" in actor or "operator" in actor else "ttl_expired",
+                transition_trigger="ttl_expired" if actor == "system:ttl_rollback_manager" else "analyst_rollback",
                 actor=actor,
                 details={
                     "rationale": rationale,
@@ -198,13 +213,14 @@ class RollbackManager:
 
         for act in due_actions:
             try:
-                self.rollback_action(
+                result = self.rollback_action(
                     action_id=act.action_id,
                     tenant_id=act.tenant_id,
                     actor="system:ttl_rollback_manager",
                     rationale="Automated rollback: Action Time-to-Live (TTL) has expired.",
                 )
-                expired_ids.append(act.action_id)
+                if result.status == ActionStatus.ROLLED_BACK:
+                    expired_ids.append(act.action_id)
             except Exception:
                 logger.exception("RollbackManager: Failed rolling back expired action '%s'", act.action_id)
 

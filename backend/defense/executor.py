@@ -70,6 +70,7 @@ class ResponseExecutor:
                 DefenseActionModel.action_id == action_id,
                 DefenseActionModel.tenant_id == tenant_id,
             )
+            .with_for_update()
             .first()
         )
         if not model:
@@ -82,6 +83,12 @@ class ResponseExecutor:
             )
 
         now = datetime.datetime.now(datetime.UTC)
+        expiry = model.expires_at
+        if expiry is not None:
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=datetime.UTC)
+            if expiry <= now:
+                raise ValueError("The approval window has expired. A fresh proposal is required.")
         from_status = model.status
 
         # 1. Distributed Lock to prevent duplicate concurrent execution
@@ -99,6 +106,9 @@ class ResponseExecutor:
                     )
             except Exception:
                 logger.warning("ResponseExecutor: Redis lock check failed (proceeding)", exc_info=True)
+            else:
+                if not lock_acquired:
+                    raise ValueError("A response with this target and fingerprint is already executing.")
 
         # 2. Durable commit of EXECUTING status in PostgreSQL BEFORE dispatch
         model.status = ActionStatus.EXECUTING.value

@@ -32,6 +32,10 @@ SEVERITY_RANKS = {
     "critical": 5,
 }
 
+MIN_BURST_EVENTS = 5
+MIN_BURST_BASELINE_INTERVALS = 3
+BURST_BASELINE_MULTIPLIER = 3
+
 
 class TrendBucket(TypedDict):
     count: int
@@ -350,8 +354,8 @@ async def get_event_trends_report(
     auth: AuthContext = Depends(get_current_auth),
 ):
     """
-    Periodically groups and analyzes historical telemetry for burst anomalies,
-    detecting spikes in event rates or unalerted critical activity across microservices.
+    Groups tenant telemetry into intervals and flags large count spikes.
+    High and critical event counts are reported separately from burst detection.
     """
     now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     start_time = now - datetime.timedelta(hours=window_hours)
@@ -403,21 +407,27 @@ async def get_event_trends_report(
         for k, data in buckets.items()
     ]
 
-    # Heuristic for anomaly detection
+    # Leave out the peak and any incomplete trailing interval when measuring baseline.
     counts = [p.event_count for p in timeline]
-    avg_count = (sum(counts) / len(counts)) if counts else 0
-    max_count = max(counts) if counts else 0
-    anomaly = False
+    peak_index = max(range(len(counts)), key=counts.__getitem__)
+    peak_count = counts[peak_index]
+    complete_intervals = (now - start_time) // delta
+    baseline_counts = [count for idx, count in enumerate(counts[:complete_intervals]) if idx != peak_index]
     reason = None
-    if max_count > 0 and avg_count > 0 and (max_count > (avg_count * 3)):
-        anomaly = True
-        reason = f"Burst anomaly detected: peak rate ({max_count}) exceeded 3x interval baseline ({round(avg_count, 1)})."
+    if peak_count >= MIN_BURST_EVENTS and len(baseline_counts) >= MIN_BURST_BASELINE_INTERVALS:
+        baseline = max(1.0, sum(baseline_counts) / len(baseline_counts))
+        threshold = BURST_BASELINE_MULTIPLIER * baseline
+        if peak_count > threshold:
+            reason = (
+                f"Burst anomaly detected: {peak_count} events in one interval exceeded "
+                f"the threshold of {threshold:.1f}."
+            )
 
     return EventTrendsReport(
         window_hours=window_hours,
         interval_minutes=interval_minutes,
         total_events=total_events,
-        anomaly_detected=anomaly,
+        anomaly_detected=reason is not None,
         anomaly_reason=reason,
         timeline=timeline,
     )

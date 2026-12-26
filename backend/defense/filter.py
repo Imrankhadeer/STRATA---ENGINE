@@ -174,6 +174,10 @@ class IngestContainmentFilter:
             expires_at = time.time() + ttl_seconds
             self._in_memory_rate_limits[(tenant_id, entity_id.strip())] = (quota, expires_at)
 
+    def clear_rate_limit(self, tenant_id: str, entity_id: str) -> None:
+        with self._lock:
+            self._in_memory_rate_limits.pop((tenant_id, entity_id.strip()), None)
+
     def clear(self, tenant_id: str | None = None) -> None:
         """Clears in-memory containment state."""
         global _redis_degraded_alert_published
