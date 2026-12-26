@@ -55,6 +55,14 @@ services:
       - INVESTIGATOR_BASE_URL=${INVESTIGATOR_BASE_URL:-https://api.meta.ai/v1}
       - INVESTIGATOR_MODEL=${INVESTIGATOR_MODEL:-muse-spark-1.3}
       - INVESTIGATOR_API_KEY=${INVESTIGATOR_API_KEY:-${MUSE_API_KEY:-}}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM_EMAIL=${SMTP_FROM_EMAIL:-noreply@ternline.io}
+      - SMTP_TLS=${SMTP_TLS:-true}
+      - AWS_SES_SOURCE=${AWS_SES_SOURCE:-}
+      - AWS_REGION=${AWS_REGION:-us-east-1}
     volumes:
       - ./backend:/app/backend
       - ./sdk:/app/sdk
