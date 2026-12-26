@@ -965,7 +965,7 @@ td { font-size: 12px; padding: 11px 13px; }
     <form id="gateFormVerify" class="hide" onsubmit="handleGateVerify(event)">
       <div class="callout" style="margin-bottom:14px;border-color:var(--lime);background:#122116;">
         <b>Email Verification Code</b>
-        <div class="tiny muted" style="margin-top:3px;">Check your email inbox for your verification code dispatched via AWS SES.</div>
+        <div class="tiny muted" style="margin-top:3px;">Check your inbox and spam folder for the verification email.</div>
       </div>
       <div class="field">
         <label>Verification Token / Code</label>
@@ -1038,10 +1038,6 @@ td { font-size: 12px; padding: 11px 13px; }
       <span>Server-enforced permissions required</span>
     </div>
 
-    <div style="margin-top:12px;text-align:center;font-size:10.5px;color:var(--dim);">
-      <span>Engine Endpoint: <code id="gateTargetApiHost" style="color:var(--lime);font-size:10.5px;"></code></span>
-      <button type="button" class="btn small ghost" onclick="promptChangeBackendUrl()" style="margin-left:6px;padding:1px 6px;font-size:9.5px;color:var(--lime);border-color:rgba(183,243,107,0.25);">Change</button>
-    </div>
   </div>
 </div>
 
@@ -5402,11 +5398,14 @@ async function handleGateLogin(e) {
   if (btn) btn.disabled = true;
   showGateMessage(msg, 'Authenticating operator credentials…', false);
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
     const res = await fetch(apiUrl('/api/v1/auth/login'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password }),
+      signal: controller.signal
     });
 
     const data = await res.json().catch(() => ({}));
@@ -5435,18 +5434,21 @@ async function handleGateLogin(e) {
   } catch (err) {
     let errText = err.message || 'Authentication failed';
     const isNetwork = err.name === 'TypeError' || err.message.includes('fetch') || err.message.includes('NetworkError') || err.message.includes('Failed to fetch');
-    if (isNetwork) {
+    if (err.name === 'AbortError') {
+      errText = 'Authentication service timed out. Please try again in a moment.';
+    } else if (isNetwork) {
       const targetUrl = apiUrl('/api/v1/auth/login');
       const isHttps = typeof window !== 'undefined' && window.location && window.location.protocol === 'https:';
       const targetIsHttp = targetUrl.startsWith('http:');
       if (isHttps && targetIsHttp) {
-        errText = `<b>Mixed Content Blocked:</b> This console is loaded over HTTPS (<code>${window.location.origin}</code>), but your target engine is HTTP (<code>${targetUrl}</code>). Web browsers block insecure HTTP requests from HTTPS sites.<br><br>👉 <b>Fix:</b> Open the console directly on your EC2 instance: <a href="${targetUrl.replace(/\/api\/v1\/auth\/login$/, '/console')}" style="color:var(--lime);text-decoration:underline;font-weight:700;">${targetUrl.replace(/\/api\/v1\/auth\/login$/, '/console')}</a>, or attach an HTTPS domain to your backend.`;
+        errText = 'Secure connection to the authentication service failed. Please try again or contact support.';
       } else {
-        errText = `<b>Cannot connect to backend:</b> Unable to reach <code>${targetUrl}</code>.<br>Please verify that your EC2 backend container is running and port 8000 is open in your AWS EC2 Security Group. <button type="button" class="btn small ghost" onclick="promptChangeBackendUrl()" style="margin-left:6px;padding:2px 8px;font-size:10px;color:var(--lime);">Configure Host</button>`;
+        errText = `Cannot connect to the authentication service at ${targetUrl}. Please try again later or contact support.`;
       }
     }
     showGateMessage(msg, errText, true);
   } finally {
+    clearTimeout(timeoutId);
     if (btn) btn.disabled = false;
   }
 }
@@ -5493,7 +5495,8 @@ async function handleGateRegister(e) {
     _lastRegEmail = email;
     switchGateTab('verify');
     const vMsg = $('#gateVerifyMsg');
-    showGateMessage(vMsg, 'Workspace registered! Verification email dispatched via AWS SES. Paste the token below.', false);
+    const deliveryMessage = data.message || 'Registration complete. Check your inbox for the verification email.';
+    showGateMessage(vMsg, deliveryMessage, /not sent/i.test(deliveryMessage));
   } catch (err) {
     showGateMessage(msg, err.message, true);
   } finally {
@@ -5557,7 +5560,7 @@ async function handleResendVerification() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      toast('Verification token re-dispatched via AWS SES.');
+      toast('If your account is eligible, a fresh verification email was requested. Check your inbox and spam folder.');
     } else {
       toast('Failed to resend: ' + (data.detail || res.statusText));
     }
