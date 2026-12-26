@@ -1,18 +1,20 @@
 import datetime
+
 from sqlalchemy import (
-    Column,
-    String,
-    DateTime,
-    Boolean,
-    ForeignKey,
     JSON,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
     Index,
-    UniqueConstraint,
-    Text,
     Integer,
+    String,
+    Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import relationship
+
 from backend.db.session import Base
 
 
@@ -21,7 +23,7 @@ class Tenant(Base):
 
     id = Column(String(64), primary_key=True)
     name = Column(String(128), nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
 
     api_keys = relationship("ApiKey", back_populates="tenant", cascade="all, delete-orphan")
@@ -51,8 +53,8 @@ class UserModel(Base):
     reset_token = Column(String(128), nullable=True, unique=True, index=True)
     reset_token_expires_at = Column(DateTime, nullable=True)
     auth_version = Column(Integer, default=0, nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
-    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     tenant = relationship("Tenant", back_populates="users")
     workspace_memberships = relationship("WorkspaceMemberModel", back_populates="user", cascade="all, delete-orphan")
@@ -75,7 +77,7 @@ class WorkspaceMemberModel(Base):
     tenant_id = Column(String(64), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     role = Column(String(32), default="viewer", nullable=False)  # owner, admin, developer, analyst, viewer
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     tenant = relationship("Tenant", back_populates="members")
     user = relationship("UserModel", back_populates="workspace_memberships")
@@ -100,8 +102,8 @@ class ApplicationModel(Base):
     description = Column(String(512), nullable=True)
     environment = Column(String(32), default="production", nullable=False)  # production, staging, development
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
-    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     tenant = relationship("Tenant", back_populates="applications")
 
@@ -123,7 +125,7 @@ class ApiKey(Base):
     key_hash = Column(String(128), nullable=False, unique=True, index=True)
     key_prefix = Column(String(16), nullable=False)  # e.g., 'ce_live_...'
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
     expires_at = Column(DateTime, nullable=True)
     scopes = Column(JSON, nullable=True, default=None)
 
@@ -144,7 +146,7 @@ class EventModel(Base):
     event_id = Column(String(64), primary_key=True)
     schema_version = Column(String(16), nullable=False, default="1.0.0")
     timestamp = Column(DateTime, nullable=False, index=True)
-    ingested_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    ingested_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
     tenant_id = Column(String(64), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
     app_id = Column(String(64), nullable=False, index=True)
     service_id = Column(String(64), nullable=False, index=True)
@@ -186,7 +188,7 @@ class SecurityFinding(Base):
     
     event_id = Column(String(64), ForeignKey("events.event_id", ondelete="SET NULL"), nullable=True, index=True)
     evidence = Column(JSON, nullable=False, default=dict)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
     status = Column(String(32), default="open", nullable=False)  # open, resolved, false_positive
 
     investigations = relationship("InvestigationReport", back_populates="finding", cascade="all, delete-orphan")
@@ -212,7 +214,7 @@ class InvestigationReport(Base):
 
     investigator_provider = Column(String(64), nullable=False)
     investigator_model = Column(String(128), nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     finding = relationship("SecurityFinding", back_populates="investigations")
 
@@ -232,7 +234,7 @@ class DeclarativeRuleModel(Base):
     description = Column(Text, nullable=False)
     parameters = Column(JSON, nullable=False, default=dict)
     status = Column(String(32), default="proposed", nullable=False, index=True)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
     validation_metrics = Column(JSON, nullable=True)
     approval_metadata = Column(JSON, nullable=True)
 
@@ -254,8 +256,8 @@ class TenantDefensePolicyModel(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     configuration = Column(JSON, nullable=False, default=dict)
     
-    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     __table_args__ = (
         Index("ix_tenant_defense_policies_tenant", "tenant_id"),
@@ -299,7 +301,7 @@ class DefenseActionModel(Base):
     verification_result = Column(JSON, nullable=True)
     rollback_result = Column(JSON, nullable=True)
     
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False, index=True)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False, index=True)
     executed_at = Column(DateTime, nullable=True)
     verified_at = Column(DateTime, nullable=True)
     rolled_back_at = Column(DateTime, nullable=True)
@@ -335,7 +337,7 @@ class DefenseAuditLogModel(Base):
     
     actor = Column(String(128), nullable=False)
     details = Column(JSON, nullable=False, default=dict)
-    timestamp = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False, index=True)
+    timestamp = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False, index=True)
 
     __table_args__ = (
         Index("ix_defense_audit_log_tenant_time", "tenant_id", "timestamp"),
@@ -364,8 +366,8 @@ class IncidentModel(Base):
     finding_count = Column(Integer, default=1, nullable=False)
     assigned_to = Column(String(128), nullable=True)
     resolved_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
-    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     __table_args__ = (
         Index("ix_incidents_tenant_status", "tenant_id", "status"),
@@ -383,7 +385,7 @@ class IncidentFindingModel(Base):
     incident_id = Column(String(64), ForeignKey("incidents.incident_id", ondelete="CASCADE"), primary_key=True)
     finding_id = Column(String(64), ForeignKey("security_findings.finding_id", ondelete="CASCADE"), primary_key=True)
     tenant_id = Column(String(64), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
-    added_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    added_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     __table_args__ = (
         Index("ix_incident_findings_tenant", "tenant_id"),
@@ -410,8 +412,8 @@ class ThreatIntelIocModel(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     source = Column(String(128), default="manual", nullable=False)
     expires_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
-    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.UTC), nullable=False)
 
     __table_args__ = (
         Index("ix_threat_intel_tenant_type_val", "tenant_id", "ioc_type", "value"),

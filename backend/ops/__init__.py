@@ -1,4 +1,4 @@
-from backend.ops.bus import ops_bus, OpsEvent
+from backend.ops.bus import OpsEvent, ops_bus
 
-__all__ = ["ops_bus", "OpsEvent"]
+__all__ = ["OpsEvent", "ops_bus"]
 

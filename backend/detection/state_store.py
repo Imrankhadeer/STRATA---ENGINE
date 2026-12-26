@@ -16,22 +16,18 @@ Invariants:
 7. Candidate preservation: multiple candidate events per sequence stage are fully retained.
 """
 
-from abc import ABC, abstractmethod
-from typing import Dict, List, Optional, Set, Tuple, Any, Union
 import datetime
 import hashlib
 import json
 import logging
 import threading
+from abc import ABC, abstractmethod
 from collections import OrderedDict, defaultdict
+from typing import Any
 
 from backend.detection.baseline import Finding
+from backend.schemas.declarative_spec import GenericDeclarativeRuleDefinition
 from backend.schemas.events import CanonicalEvent
-from backend.schemas.declarative_spec import (
-    GenericDeclarativeRuleDefinition,
-    FieldCondition,
-    SequenceStage,
-)
 
 logger = logging.getLogger("cyber_engine.state_store")
 
@@ -45,7 +41,6 @@ DEFAULT_MAX_EVIDENCE_BYTES = 32_768
 
 class RedisStateError(RuntimeError):
     """Raised when Redis distributed state operations fail."""
-    pass
 
 
 # -----------------------------------------------------------------------------
@@ -64,11 +59,10 @@ class BaseCorrelationStore(ABC):
         description: str,
         spec: GenericDeclarativeRuleDefinition,
         event: CanonicalEvent,
-        group_key: Tuple[str, ...],
+        group_key: tuple[str, ...],
         effective_watermark: datetime.datetime,
-    ) -> Optional[Finding]:
+    ) -> Finding | None:
         """Atomically evaluates threshold aggregation state and emits a Finding if triggered."""
-        pass
 
     @abstractmethod
     def evaluate_sequence(
@@ -79,22 +73,19 @@ class BaseCorrelationStore(ABC):
         description: str,
         spec: GenericDeclarativeRuleDefinition,
         event: CanonicalEvent,
-        group_key: Tuple[str, ...],
+        group_key: tuple[str, ...],
         matched_stage_id: str,
         effective_watermark: datetime.datetime,
-    ) -> Optional[Finding]:
+    ) -> Finding | None:
         """Atomically evaluates multi-stage sequence state and emits a Finding if completed."""
-        pass
 
     @abstractmethod
     def reset(self) -> None:
         """Purges all correlation state."""
-        pass
 
     @abstractmethod
-    def get_health(self) -> Dict[str, Any]:
+    def get_health(self) -> dict[str, Any]:
         """Returns health and operational metrics of the state store."""
-        pass
 
 
 # -----------------------------------------------------------------------------
@@ -107,29 +98,25 @@ class _ThresholdCounterState:
         self.aggregated_value: float = 0.0
         self.first_seen: datetime.datetime = timestamp
         self.last_seen: datetime.datetime = timestamp
-        self.seen_event_ids: Set[str] = set()
+        self.seen_event_ids: set[str] = set()
         self.finding_emitted: bool = False
 
     def update_time(self, ts: datetime.datetime):
-        if ts < self.first_seen:
-            self.first_seen = ts
-        if ts > self.last_seen:
-            self.last_seen = ts
+        self.first_seen = min(self.first_seen, ts)
+        self.last_seen = max(self.last_seen, ts)
 
 
 class _TraceSequenceState:
     def __init__(self, timestamp: datetime.datetime):
         self.first_seen: datetime.datetime = timestamp
         self.last_seen: datetime.datetime = timestamp
-        self.stage_matches: Dict[str, List[CanonicalEvent]] = {}
-        self.seen_event_ids: Set[str] = set()
+        self.stage_matches: dict[str, list[CanonicalEvent]] = {}
+        self.seen_event_ids: set[str] = set()
         self.finding_emitted: bool = False
 
     def update_time(self, ts: datetime.datetime):
-        if ts < self.first_seen:
-            self.first_seen = ts
-        if ts > self.last_seen:
-            self.last_seen = ts
+        self.first_seen = min(self.first_seen, ts)
+        self.last_seen = max(self.last_seen, ts)
 
 
 class InMemoryCorrelationStateStore(BaseCorrelationStore):
@@ -154,12 +141,12 @@ class InMemoryCorrelationStateStore(BaseCorrelationStore):
         self.max_seen_event_ids = max_seen_event_ids
         self.max_evidence_bytes = max_evidence_bytes
 
-        self._sequence_windows: OrderedDict[Tuple[str, ...], _TraceSequenceState] = OrderedDict()
-        self._threshold_windows: OrderedDict[Tuple[str, ...], _ThresholdCounterState] = OrderedDict()
-        self._emitted_keys: Set[Tuple[str, ...]] = set()
-        self._emitted_severities: Dict[Tuple[str, ...], str] = {}
-        self._tenant_threshold_groups: Dict[str, Set[Tuple[str, ...]]] = defaultdict(set)
-        self._tenant_sequence_groups: Dict[str, Set[Tuple[str, ...]]] = defaultdict(set)
+        self._sequence_windows: OrderedDict[tuple[str, ...], _TraceSequenceState] = OrderedDict()
+        self._threshold_windows: OrderedDict[tuple[str, ...], _ThresholdCounterState] = OrderedDict()
+        self._emitted_keys: set[tuple[str, ...]] = set()
+        self._emitted_severities: dict[tuple[str, ...], str] = {}
+        self._tenant_threshold_groups: dict[str, set[tuple[str, ...]]] = defaultdict(set)
+        self._tenant_sequence_groups: dict[str, set[tuple[str, ...]]] = defaultdict(set)
         self._lock = threading.RLock()
 
     def reset(self) -> None:
@@ -171,7 +158,7 @@ class InMemoryCorrelationStateStore(BaseCorrelationStore):
             self._tenant_threshold_groups.clear()
             self._tenant_sequence_groups.clear()
 
-    def get_health(self) -> Dict[str, Any]:
+    def get_health(self) -> dict[str, Any]:
         with self._lock:
             return {
                 "type": "in_memory",
@@ -213,9 +200,9 @@ class InMemoryCorrelationStateStore(BaseCorrelationStore):
         description: str,
         spec: GenericDeclarativeRuleDefinition,
         event: CanonicalEvent,
-        group_key: Tuple[str, ...],
+        group_key: tuple[str, ...],
         effective_watermark: datetime.datetime,
-    ) -> Optional[Finding]:
+    ) -> Finding | None:
         with self._lock:
             tenant_id = event.tenant_id or "default"
             self._evict_stale(effective_watermark, spec.window_seconds, "threshold", tenant_id)
@@ -282,22 +269,19 @@ class InMemoryCorrelationStateStore(BaseCorrelationStore):
 
             target = float(spec_thresh.value) if spec_thresh else 1.0
             operator = spec_thresh.operator if spec_thresh else "gte"
-            triggered = False
-            if operator == "gte" and metric_val >= target:
-                triggered = True
-            elif operator == "gt" and metric_val > target:
-                triggered = True
-            elif operator == "equals" and metric_val == target:
-                triggered = True
+            triggered = (
+                (operator == "gte" and metric_val >= target)
+                or (operator == "gt" and metric_val > target)
+                or (operator == "equals" and metric_val == target)
+            )
 
             if triggered:
                 base_severity = getattr(spec, "severity", "medium")
                 current_severity = "high" if metric_val > 10 else base_severity
                 last_emitted = self._emitted_severities.get(group_key)
 
-                if state.finding_emitted:
-                    if last_emitted == "high" or last_emitted == current_severity:
-                        return None
+                if state.finding_emitted and (last_emitted == "high" or last_emitted == current_severity):
+                    return None
 
                 self._emitted_severities[group_key] = current_severity
                 self._emitted_keys.add(group_key)
@@ -339,10 +323,10 @@ class InMemoryCorrelationStateStore(BaseCorrelationStore):
         description: str,
         spec: GenericDeclarativeRuleDefinition,
         event: CanonicalEvent,
-        group_key: Tuple[str, ...],
+        group_key: tuple[str, ...],
         matched_stage_id: str,
         effective_watermark: datetime.datetime,
-    ) -> Optional[Finding]:
+    ) -> Finding | None:
         with self._lock:
             tenant_id = event.tenant_id or "default"
             if group_key in self._emitted_keys:
@@ -397,7 +381,7 @@ class InMemoryCorrelationStateStore(BaseCorrelationStore):
 
             # Distinct services requirement: union across candidate events for each required stage
             if spec.require_distinct_services:
-                services_seen: Set[str] = set()
+                services_seen: set[str] = set()
                 for stage_id in required_stage_ids:
                     events = state.stage_matches[stage_id]
                     stage_services = {e.service_id for e in events if e.service_id}
@@ -410,8 +394,8 @@ class InMemoryCorrelationStateStore(BaseCorrelationStore):
             self._emitted_keys.add(group_key)
             state.finding_emitted = True
 
-            stages_evidence: Dict[str, Any] = {}
-            all_participating_events: List[str] = []
+            stages_evidence: dict[str, Any] = {}
+            all_participating_events: list[str] = []
             for s_id in required_stage_ids:
                 m_events = state.stage_matches[s_id]
                 lead_ev = m_events[-1]
@@ -709,7 +693,7 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
 
     def __init__(
         self,
-        redis_client_or_url: Union[str, Any],
+        redis_client_or_url: str | Any,
         socket_timeout: float = 0.5,
         max_connections: int = 50,
         max_groups_per_tenant: int = DEFAULT_MAX_GROUPS_PER_TENANT,
@@ -737,8 +721,8 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
         else:
             self.client = redis_client_or_url
 
-        self._threshold_sha: Optional[str] = None
-        self._sequence_sha: Optional[str] = None
+        self._threshold_sha: str | None = None
+        self._sequence_sha: str | None = None
         self._load_scripts()
 
     def _load_scripts(self):
@@ -746,9 +730,9 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
             self._threshold_sha = self.client.script_load(_THRESHOLD_LUA)
             self._sequence_sha = self.client.script_load(_SEQUENCE_LUA)
         except Exception as e:
-            logger.warning("Could not pre-load Lua scripts into Redis (will fallback to eval): %s", e)
+            logger.warning("Could not pre-load Lua scripts into Redis (will fallback to eval): %s", e, exc_info=True)
 
-    def _exec_script(self, script_text: str, script_sha: Optional[str], numkeys: int, *keys_and_args) -> str:
+    def _exec_script(self, script_text: str, script_sha: str | None, numkeys: int, *keys_and_args) -> str:
         try:
             if script_sha:
                 return self.client.evalsha(script_sha, numkeys, *keys_and_args)
@@ -759,7 +743,7 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
                 return self.client.eval(script_text, numkeys, *keys_and_args)
             raise
 
-    def get_health(self) -> Dict[str, Any]:
+    def get_health(self) -> dict[str, Any]:
         try:
             ping_ok = self.client.ping()
             return {
@@ -773,7 +757,7 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
                     "max_seen_event_ids": self.max_seen_event_ids,
                 },
             }
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Report failures from any injected Redis client as degraded health.
             return {
                 "type": "redis",
                 "status": "degraded",
@@ -791,10 +775,10 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
                     self.client.delete(*keys)
                 if cursor == 0:
                     break
-        except Exception as err:
-            logger.error("Failed purging Redis correlation keys: %s", err)
+        except Exception:
+            logger.exception("Failed purging Redis correlation keys")
 
-    def _make_group_hash(self, group_key: Tuple[str, ...]) -> str:
+    def _make_group_hash(self, group_key: tuple[str, ...]) -> str:
         raw = ":".join(str(p) for p in group_key)
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
@@ -806,9 +790,9 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
         description: str,
         spec: GenericDeclarativeRuleDefinition,
         event: CanonicalEvent,
-        group_key: Tuple[str, ...],
+        group_key: tuple[str, ...],
         effective_watermark: datetime.datetime,
-    ) -> Optional[Finding]:
+    ) -> Finding | None:
         tenant_id = event.tenant_id or "default"
         ghash = self._make_group_hash(group_key)
 
@@ -895,10 +879,10 @@ class RedisCorrelationStateStore(BaseCorrelationStore):
         description: str,
         spec: GenericDeclarativeRuleDefinition,
         event: CanonicalEvent,
-        group_key: Tuple[str, ...],
+        group_key: tuple[str, ...],
         matched_stage_id: str,
         effective_watermark: datetime.datetime,
-    ) -> Optional[Finding]:
+    ) -> Finding | None:
         tenant_id = event.tenant_id or "default"
         trace_id = event.trace_id or "unknown_trace"
 

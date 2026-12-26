@@ -3,9 +3,9 @@ Canonical Schemas, Event Catalogs, and Code Generation Templates for Ternline MC
 Compliant with JSON Schema Draft 7 and MCP Specification standards.
 """
 
-from typing import Dict, Any
+from typing import Any
 
-CANONICAL_EVENT_SCHEMA: Dict[str, Any] = {
+CANONICAL_EVENT_SCHEMA: dict[str, Any] = {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "title": "TernlineCanonicalEvent",
     "type": "object",

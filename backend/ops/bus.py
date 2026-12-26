@@ -20,7 +20,9 @@ import re
 import secrets
 import time
 import uuid
-from typing import Any, AsyncGenerator, Dict, List, Literal, Optional, Set, Union
+from collections.abc import AsyncGenerator
+from typing import Any, Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 logger = logging.getLogger(__name__)
@@ -32,7 +34,7 @@ SENSITIVE_KEY_PATTERNS = re.compile(
 )
 
 
-def sanitize_ops_metadata(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def sanitize_ops_metadata(meta: dict[str, Any] | None) -> dict[str, Any]:
     """
     Recursively redacts sensitive values such as tokens, API keys, passwords,
     and connection strings from operational event metadata.
@@ -40,7 +42,7 @@ def sanitize_ops_metadata(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     if not meta or not isinstance(meta, dict):
         return {}
 
-    sanitized: Dict[str, Any] = {}
+    sanitized: dict[str, Any] = {}
     for k, v in meta.items():
         if isinstance(v, dict):
             sanitized[k] = sanitize_ops_metadata(v)
@@ -62,35 +64,30 @@ def sanitize_ops_metadata(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return sanitized
 
 
+OpsComponent = Literal[
+    "ingest", "fast-track", "deep-track", "rules", "auth", "system", "simulation",
+    "correlation", "defense", "test", "incidents", "workspaces", "apps", "threat-hunting",
+]
+
+
 class OpsEvent(BaseModel):
     """Structured operational event for real-time operations console."""
     event_id: str = Field(default_factory=lambda: f"ops-{uuid.uuid4().hex[:12]}")
     timestamp: str = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc).isoformat()
+        default_factory=lambda: datetime.datetime.now(datetime.UTC).isoformat()
     )
     level: Literal["info", "warn", "error", "success"] = "info"
-    component: Literal[
-        "ingest",
-        "fast-track",
-        "deep-track",
-        "rules",
-        "auth",
-        "system",
-        "simulation",
-        "correlation",
-        "defense",
-        "test"
-    ]
+    component: OpsComponent
     event_type: str
     message: str
-    tenant_id: Optional[str] = None
-    service_id: Optional[str] = None
-    trace_id: Optional[str] = None
-    finding_id: Optional[str] = None
-    investigation_id: Optional[str] = None
-    rule_id: Optional[str] = None
-    rule_version: Optional[int] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    tenant_id: str | None = None
+    service_id: str | None = None
+    trace_id: str | None = None
+    finding_id: str | None = None
+    investigation_id: str | None = None
+    rule_id: str | None = None
+    rule_version: int | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("level", mode="before")
     @classmethod
@@ -106,9 +103,9 @@ class _StreamTicket(BaseModel):
     ticket_id: str
     tenant_id: str
     app_id: str
-    key_id: Optional[str] = None
+    key_id: str | None = None
     auth_type: str = "api_key"
-    operator_principal: Optional[str] = None
+    operator_principal: str | None = None
     expires_at: float
 
 
@@ -120,17 +117,17 @@ class OpsEventBus:
         self.max_buffer_size = max_buffer_size
         self.ticket_ttl = ticket_ttl_seconds
         self._buffer: collections.deque[OpsEvent] = collections.deque(maxlen=max_buffer_size)
-        self._subscribers: Set[tuple[asyncio.Queue, str]] = set()
-        self._tickets: Dict[str, _StreamTicket] = {}
+        self._subscribers: set[tuple[asyncio.Queue, str]] = set()
+        self._tickets: dict[str, _StreamTicket] = {}
         self._lock = asyncio.Lock()
 
     def create_stream_ticket(
         self,
         tenant_id: str,
         app_id: str,
-        key_id: Optional[str] = None,
+        key_id: str | None = None,
         auth_type: str = "api_key",
-        operator_principal: Optional[str] = None,
+        operator_principal: str | None = None,
     ) -> str:
         """
         Creates a short-lived (60s), single-use stream ticket for SSE connections.
@@ -149,7 +146,7 @@ class OpsEventBus:
         )
         return ticket_id
 
-    def consume_stream_ticket(self, ticket_id: str) -> Optional[_StreamTicket]:
+    def consume_stream_ticket(self, ticket_id: str) -> _StreamTicket | None:
         """
         Validates and single-use consumes a stream ticket.
         """
@@ -161,7 +158,7 @@ class OpsEventBus:
             return None
         return ticket
 
-    def validate_and_consume_ticket(self, ticket_id: str) -> Optional[tuple[str, str]]:
+    def validate_and_consume_ticket(self, ticket_id: str) -> tuple[str, str] | None:
         """Compatibility helper returning the tenant and app for a valid ticket."""
         ticket = self.consume_stream_ticket(ticket_id)
         if not ticket:
@@ -176,19 +173,19 @@ class OpsEventBus:
 
     def publish(
         self,
-        component: Union[Literal["ingest", "fast-track", "deep-track", "rules", "auth", "system", "simulation", "correlation", "defense", "test"], OpsEvent],
-        event_type: Optional[str] = None,
-        message: Optional[str] = None,
+        component: OpsComponent | OpsEvent,
+        event_type: str | None = None,
+        message: str | None = None,
         level: Literal["info", "warn", "error", "success"] = "info",
-        tenant_id: Optional[str] = None,
-        service_id: Optional[str] = None,
-        trace_id: Optional[str] = None,
-        finding_id: Optional[str] = None,
-        investigation_id: Optional[str] = None,
-        rule_id: Optional[str] = None,
-        rule_version: Optional[int] = None,
-        metadata: Optional[Dict[str, Any]] = None,
-    ) -> Optional[OpsEvent]:
+        tenant_id: str | None = None,
+        service_id: str | None = None,
+        trace_id: str | None = None,
+        finding_id: str | None = None,
+        investigation_id: str | None = None,
+        rule_id: str | None = None,
+        rule_version: int | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> OpsEvent | None:
         """
         Publishes an operational event to the buffer and active subscriber queues.
         Guaranteed non-blocking: drops queue put if a subscriber queue is full.
@@ -226,25 +223,25 @@ class OpsEventBus:
                         queue.put_nowait(event)
                     except asyncio.QueueFull:
                         pass
-                    except Exception:
+                    except Exception:  # noqa: BLE001 - Remove failed subscribers without interrupting others.
                         dead_queues.append((queue, sub_tenant))
 
             for dead in dead_queues:
                 self._subscribers.discard(dead)
 
             return event
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - Best-effort publication must not fail the caller.
             logger.debug("Failed publishing ops event (non-fatal): %s", e)
             return None
 
-    def get_recent(self, tenant_id: str, limit: int = 50) -> List[OpsEvent]:
+    def get_recent(self, tenant_id: str, limit: int = 50) -> list[OpsEvent]:
         """Alias for get_buffered_events."""
         return self.get_buffered_events(tenant_id, limit)
 
     def unsubscribe(self, queue: asyncio.Queue, tenant_id: str) -> None:
         self._subscribers.discard((queue, tenant_id))
 
-    def get_buffered_events(self, tenant_id: str, limit: int = 50) -> List[OpsEvent]:
+    def get_buffered_events(self, tenant_id: str, limit: int = 50) -> list[OpsEvent]:
         """Returns recent buffered events for a tenant, up to limit."""
         matching = [
             e for e in self._buffer
@@ -254,7 +251,7 @@ class OpsEventBus:
 
     async def subscribe(
         self, tenant_id: str, replay_limit: int = 50
-    ) -> AsyncGenerator[OpsEvent, None]:
+    ) -> AsyncGenerator[OpsEvent | None, None]:
         """
         Async generator for SSE streaming.
         Replays up to replay_limit recent buffered events, then yields real-time events.
@@ -273,13 +270,13 @@ class OpsEventBus:
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=15.0)
                     yield event
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     # Timeout produces heartbeat ping via caller or SSE comment
                     yield None
         finally:
             self.unsubscribe(queue, tenant_id)
 
-    def subscriber_count(self, tenant_id: Optional[str] = None) -> int:
+    def subscriber_count(self, tenant_id: str | None = None) -> int:
         """Returns number of active subscriber connections."""
         if tenant_id is None:
             return len(self._subscribers)

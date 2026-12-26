@@ -12,11 +12,12 @@ Validates:
 
 import pytest
 from pydantic import ValidationError
+
 from backend.schemas.declarative_spec import (
     FieldCondition,
+    GenericDeclarativeRuleDefinition,
     SequenceStage,
     ThresholdSpec,
-    GenericDeclarativeRuleDefinition,
 )
 from backend.schemas.rules import DeclarativeRule
 

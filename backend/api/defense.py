@@ -16,17 +16,25 @@ Enforces:
 import datetime
 import logging
 import uuid
-from typing import List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from backend.db.session import get_db
 from backend.core.auth import (
     AuthContext,
     Permission,
-    get_current_auth,
     require_human_operator,
     require_permission,
+)
+from backend.db.session import get_db
+from backend.defense.approval import (
+    ActionExpiredError,
+    ActionNotFoundError,
+    ApprovalManager,
+    ForbiddenTenantApprovalError,
+    InvalidActionStatusError,
+    SelfApprovalForbiddenError,
+    ServiceAccountApprovalForbiddenError,
 )
 from backend.models import (
     DefenseActionModel,
@@ -34,6 +42,7 @@ from backend.models import (
     SecurityFinding,
     TenantDefensePolicyModel,
 )
+from backend.ops.bus import ops_bus
 from backend.schemas.defense import (
     ActionApprovalRequest,
     ActionRejectRequest,
@@ -47,26 +56,16 @@ from backend.schemas.defense import (
     TenantDefensePolicyUpdate,
     canonicalize_principal_id,
 )
-from backend.defense.approval import (
-    ApprovalManager,
-    ActionNotFoundError,
-    ActionExpiredError,
-    ForbiddenTenantApprovalError,
-    InvalidActionStatusError,
-    SelfApprovalForbiddenError,
-    ServiceAccountApprovalForbiddenError,
-)
-from backend.ops.bus import ops_bus
 
 logger = logging.getLogger("cyber_engine.api.defense")
 
 router = APIRouter(prefix="/api/v1/defense", tags=["active-defense"])
 
 
-@router.get("/actions", response_model=List[PlannedResponseAction])
+@router.get("/actions", response_model=list[PlannedResponseAction])
 async def list_defense_actions(
-    status_filter: Optional[ActionStatus] = Query(None, alias="status", description="Filter by action status"),
-    action_type: Optional[ActionType] = Query(None, description="Filter by action type"),
+    status_filter: ActionStatus | None = Query(None, alias="status", description="Filter by action status"),
+    action_type: ActionType | None = Query(None, description="Filter by action type"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(require_permission(Permission.DEFENSE_ACTIONS_READ)),
@@ -125,7 +124,7 @@ async def get_defense_action(
     return manager._model_to_planned(action)
 
 
-@router.post("/actions/plan/{finding_id}", response_model=List[PlannedResponseAction])
+@router.post("/actions/plan/{finding_id}", response_model=list[PlannedResponseAction])
 async def plan_defense_action_for_finding(
     finding_id: str,
     auth: AuthContext = Depends(require_permission(Permission.DEFENSE_ACTIONS_PROPOSE)),
@@ -177,18 +176,18 @@ async def approve_defense_action(
             detail=f"Forbidden: missing required permission '{Permission.DEFENSE_ACTIONS_APPROVE}'",
         )
 
+    verified_approver = auth.operator_principal
+    if not verified_approver:
+        raise HTTPException(status_code=403, detail="An authenticated human operator is required")
     # Validate caller assertion if present (reject impersonation attempts)
     if payload.approver_identity:
         caller_canon = canonicalize_principal_id(payload.approver_identity)
-        auth_canon = canonicalize_principal_id(auth.operator_principal)
+        auth_canon = canonicalize_principal_id(verified_approver)
         if caller_canon != auth_canon:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Dual-custody impersonation rejected (identity mismatch): caller supplied identity '{payload.approver_identity}' does not match authenticated operator '{auth.operator_principal}'",
             )
-
-    # Canonical verified approver identity from auth context
-    verified_approver = auth.operator_principal
 
     manager = ApprovalManager(db)
     try:
@@ -230,16 +229,17 @@ async def reject_defense_action(
             detail=f"Forbidden: missing required permission '{Permission.DEFENSE_ACTIONS_REJECT}'",
         )
 
+    verified_rejector = auth.operator_principal
+    if not verified_rejector:
+        raise HTTPException(status_code=403, detail="An authenticated human operator is required")
     if payload.rejector_identity:
         caller_canon = canonicalize_principal_id(payload.rejector_identity)
-        auth_canon = canonicalize_principal_id(auth.operator_principal)
+        auth_canon = canonicalize_principal_id(verified_rejector)
         if caller_canon != auth_canon:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Rejector identity mismatch: caller supplied identity '{payload.rejector_identity}' does not match authenticated operator '{auth.operator_principal}'",
             )
-
-    verified_rejector = auth.operator_principal
 
     manager = ApprovalManager(db)
     try:
@@ -310,7 +310,7 @@ async def rollback_defense_action(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
 
 
-@router.post("/actions/reconcile-expirations", response_model=List[str])
+@router.post("/actions/reconcile-expirations", response_model=list[str])
 async def reconcile_action_expirations(
     auth: AuthContext = Depends(require_permission(Permission.DEFENSE_ACTIONS_READ)),
     db: Session = Depends(get_db),
@@ -378,13 +378,13 @@ async def update_tenant_defense_policy(
         .first()
     )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     old_mode = row.default_mode if row else "observe"
     old_config = dict(row.configuration or {}) if row else {}
 
     if not row:
         row = TenantDefensePolicyModel(
-            id=f"pol-{auth.tenant_id[:12]}",
+            id=f"pol-{uuid.uuid4().hex[:16]}",
             tenant_id=auth.tenant_id,
             default_mode=(payload.default_mode or ProtectionMode.OBSERVE).value,
             is_active=True,
@@ -446,11 +446,11 @@ async def update_tenant_defense_policy(
     return await get_tenant_defense_policy(auth=auth, db=db)
 
 
-@router.get("/audit", response_model=List[DefenseAuditLogEntry])
+@router.get("/audit", response_model=list[DefenseAuditLogEntry])
 async def list_defense_audit_logs(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
-    action_id: Optional[str] = Query(None, description="Filter by specific action ID"),
+    action_id: str | None = Query(None, description="Filter by specific action ID"),
     auth: AuthContext = Depends(require_permission(Permission.DEFENSE_ACTIONS_READ)),
     db: Session = Depends(get_db),
 ):

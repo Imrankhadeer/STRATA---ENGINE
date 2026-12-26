@@ -17,7 +17,7 @@ This document provides explicit instructions, configuration references, and exec
 
 ## 2. Quickstart & Bootstrapping
 
-The repository comes pre-configured with a `.env` file containing functional development credentials and settings.
+Configure an ignored `.env` using `.env.example` and supply credentials separately.
 
 ### Installation & Dependency Resolution
 ```bash
@@ -39,10 +39,7 @@ The application automatically seeds a baseline development tenant on startup:
 
 * **Tenant ID:** `tenant-alpha`
 * **Application ID:** `payments-api`
-* **API Key:** `ce_live_test_api_key_secret_12345`
-* **HTTP Authorization Header:** `Authorization: Bearer ce_live_test_api_key_secret_12345`
-
-Use these credentials for all API requests to `/v1/events`, `/api/v1/findings`, `/api/v1/investigations`, `/api/v1/rules`, and `/api/v1/keys`.
+* No development key is seeded. Register and verify an operator, then provision a scoped key in that workspace. Set `ALLOW_SIMULATION_API=true` only for an isolated development instance. Disable any previously seeded predictable key in existing databases.
 
 ---
 
@@ -73,7 +70,7 @@ To verify that the engine is functioning end-to-end:
 ### Step 1: Trigger Built-In Attack Simulation
 ```bash
 curl -X POST http://localhost:8000/api/v1/simulation/run \
-  -H "Authorization: Bearer ce_live_test_api_key_secret_12345" \
+  -H "Authorization: Bearer $TERNLINE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"scenario": "exfiltration"}'
 ```
@@ -82,14 +79,14 @@ curl -X POST http://localhost:8000/api/v1/simulation/run \
 ### Step 2: Query Findings
 ```bash
 curl -X GET http://localhost:8000/api/v1/findings \
-  -H "Authorization: Bearer ce_live_test_api_key_secret_12345"
+  -H "Authorization: Bearer $TERNLINE_API_KEY"
 ```
 *Returns detected security findings, including `detector_id`, severity, and cross-service evidence.*
 
 ### Step 3: Trigger Deep-Track Investigation
 ```bash
 curl -X POST "http://localhost:8000/api/v1/investigations/{finding_id}" \
-  -H "Authorization: Bearer ce_live_test_api_key_secret_12345"
+  -H "Authorization: Bearer $TERNLINE_API_KEY"
 ```
 *Gathers trace evidence, runs the investigation adapter (mock provider configured in `.env`), audits citations against database records, and outputs candidate rules.*
 
@@ -102,7 +99,7 @@ curl -X GET http://localhost:8000/metrics
 ### Step 5: Provision or Rotate API Keys
 ```bash
 curl -X POST http://localhost:8000/api/v1/keys \
-  -H "Authorization: Bearer ce_live_test_api_key_secret_12345" \
+  -H "Authorization: Bearer $TERNLINE_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"app_id": "audit-worker", "name": "Worker Ingest Key"}'
 ```

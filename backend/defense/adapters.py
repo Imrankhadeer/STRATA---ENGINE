@@ -15,21 +15,13 @@ import hmac
 import json
 import logging
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 from sqlalchemy.orm import Session
 
-from backend.config import settings
-from backend.models import ApiKey, TenantDefensePolicyModel
-from backend.schemas.defense import (
-    ActionScope,
-    ActionType,
-    CandidateResponseAction,
-    CredentialAuthority,
-    PlannedResponseAction,
-    TargetEntityType,
-)
 from backend.defense.filter import get_defense_redis_client, ingest_containment_filter
+from backend.models import ApiKey, TenantDefensePolicyModel
+from backend.schemas.defense import PlannedResponseAction
 
 logger = logging.getLogger("cyber_engine.defense.adapters")
 
@@ -42,14 +34,12 @@ class BaseDefenseAdapter(abc.ABC):
     adapter_name: str
 
     @abc.abstractmethod
-    def execute(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def execute(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         """Executes the containment action and returns structured execution metadata."""
-        pass
 
     @abc.abstractmethod
-    def rollback(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def rollback(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         """Reverts the containment action and restores normal operation."""
-        pass
 
 
 class InternalApiKeyAdapter(BaseDefenseAdapter):
@@ -59,7 +49,7 @@ class InternalApiKeyAdapter(BaseDefenseAdapter):
     """
     adapter_name = "internal_api_key_adapter"
 
-    def execute(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def execute(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         target_key_id = action.target_entity_id
         tenant_id = action.tenant_id
 
@@ -86,7 +76,7 @@ class InternalApiKeyAdapter(BaseDefenseAdapter):
             return {
                 "success": False,
                 "error": f"API key '{target_key_id}' not found in database",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
             }
 
         was_active = key_record.is_active
@@ -105,10 +95,10 @@ class InternalApiKeyAdapter(BaseDefenseAdapter):
             "key_id": key_record.id,
             "app_id": key_record.app_id,
             "previous_active_state": was_active,
-            "revoked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "revoked_at": datetime.datetime.now(datetime.UTC).isoformat(),
         }
 
-    def rollback(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def rollback(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         target_key_id = action.target_entity_id
         tenant_id = action.tenant_id
 
@@ -128,7 +118,7 @@ class InternalApiKeyAdapter(BaseDefenseAdapter):
             return {
                 "success": False,
                 "error": f"API key '{target_key_id}' not found for rollback",
-                "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
             }
 
         key_record.is_active = True
@@ -142,7 +132,7 @@ class InternalApiKeyAdapter(BaseDefenseAdapter):
         return {
             "success": True,
             "key_id": key_record.id,
-            "restored_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "restored_at": datetime.datetime.now(datetime.UTC).isoformat(),
         }
 
 
@@ -153,7 +143,7 @@ class RedisIngestBlockAdapter(BaseDefenseAdapter):
     """
     adapter_name = "redis_ingest_block_adapter"
 
-    def execute(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def execute(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         tenant_id = action.tenant_id
         ip = action.target_entity_id.strip()
         ttl_seconds = action.ttl_seconds or 3600
@@ -171,8 +161,8 @@ class RedisIngestBlockAdapter(BaseDefenseAdapter):
                 # Keep TTL on blocklist key
                 r.expire(block_key, max(ttl_seconds, 86400))
                 redis_success = True
-            except Exception as e:
-                logger.warning("RedisIngestBlockAdapter: Failed updating Redis block set: %s", e)
+            except Exception:
+                logger.warning("RedisIngestBlockAdapter: Failed updating Redis block set", exc_info=True)
 
         logger.info(
             "RedisIngestBlockAdapter: Contained IP '%s' for tenant '%s' (TTL: %ss, Redis: %s)",
@@ -188,10 +178,10 @@ class RedisIngestBlockAdapter(BaseDefenseAdapter):
             "ttl_seconds": ttl_seconds,
             "redis_synced": redis_success,
             "in_memory_synced": True,
-            "blocked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "blocked_at": datetime.datetime.now(datetime.UTC).isoformat(),
         }
 
-    def rollback(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def rollback(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         tenant_id = action.tenant_id
         ip = action.target_entity_id.strip()
 
@@ -204,8 +194,8 @@ class RedisIngestBlockAdapter(BaseDefenseAdapter):
                 block_key = f"ternline:{tenant_id}:defense:blocked_ips"
                 r.srem(block_key, ip)
                 redis_removed = True
-            except Exception as e:
-                logger.warning("RedisIngestBlockAdapter: Failed removing IP from Redis: %s", e)
+            except Exception:
+                logger.warning("RedisIngestBlockAdapter: Failed removing IP from Redis", exc_info=True)
 
         logger.info(
             "RedisIngestBlockAdapter: Reverted IP block for '%s' (tenant: %s)",
@@ -218,7 +208,7 @@ class RedisIngestBlockAdapter(BaseDefenseAdapter):
             "target_ip": ip,
             "redis_removed": redis_removed,
             "in_memory_unblocked": True,
-            "unblocked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "unblocked_at": datetime.datetime.now(datetime.UTC).isoformat(),
         }
 
 
@@ -229,7 +219,7 @@ class RedisRateLimitAdapter(BaseDefenseAdapter):
     """
     adapter_name = "redis_rate_limit_adapter"
 
-    def execute(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def execute(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         tenant_id = action.tenant_id
         entity_id = action.target_entity_id.strip()
         params = action.parameters or {}
@@ -247,8 +237,8 @@ class RedisRateLimitAdapter(BaseDefenseAdapter):
                 rl_key = f"ternline:{tenant_id}:defense:ratelimit:{entity_id}"
                 r.setex(rl_key, ttl_seconds, str(quota))
                 redis_success = True
-            except Exception as e:
-                logger.warning("RedisRateLimitAdapter: Failed writing rate limit to Redis: %s", e)
+            except Exception:
+                logger.warning("RedisRateLimitAdapter: Failed writing rate limit to Redis", exc_info=True)
 
         logger.info(
             "RedisRateLimitAdapter: Throttled entity '%s' for tenant '%s' (Quota: %s, TTL: %ss)",
@@ -264,10 +254,10 @@ class RedisRateLimitAdapter(BaseDefenseAdapter):
             "quota": quota,
             "ttl_seconds": ttl_seconds,
             "redis_synced": redis_success,
-            "applied_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "applied_at": datetime.datetime.now(datetime.UTC).isoformat(),
         }
 
-    def rollback(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def rollback(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         tenant_id = action.tenant_id
         entity_id = action.target_entity_id.strip()
 
@@ -279,8 +269,8 @@ class RedisRateLimitAdapter(BaseDefenseAdapter):
             try:
                 rl_key = f"ternline:{tenant_id}:defense:ratelimit:{entity_id}"
                 r.delete(rl_key)
-            except Exception as e:
-                logger.warning("RedisRateLimitAdapter: Failed deleting Redis rate limit: %s", e)
+            except Exception:
+                logger.warning("RedisRateLimitAdapter: Failed deleting Redis rate limit", exc_info=True)
 
         logger.info(
             "RedisRateLimitAdapter: Reverted rate limit for '%s' (tenant: %s)",
@@ -291,7 +281,7 @@ class RedisRateLimitAdapter(BaseDefenseAdapter):
         return {
             "success": True,
             "entity_id": entity_id,
-            "reverted_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "reverted_at": datetime.datetime.now(datetime.UTC).isoformat(),
         }
 
 
@@ -303,7 +293,7 @@ class WebhookContainmentAdapter(BaseDefenseAdapter):
     """
     adapter_name = "webhook_containment_adapter"
 
-    def execute(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
+    def execute(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
         tenant_id = action.tenant_id
         policy = (
             db.query(TenantDefensePolicyModel)
@@ -313,8 +303,18 @@ class WebhookContainmentAdapter(BaseDefenseAdapter):
         conf = (policy.configuration if policy else {}) or {}
         webhook_url = conf.get("webhook_url") or conf.get("external_webhook_url")
         webhook_secret = conf.get("webhook_secret", "ternline_default_secret_key")
+        import httpx
 
-        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        if not webhook_url:
+            return {"success": False, "status": "not_configured", "error": "Webhook URL is missing"}
+        try:
+            url = httpx.URL(webhook_url)
+            if url.scheme not in {"http", "https"} or not url.host:
+                raise ValueError("Expected an absolute HTTP(S) URL")
+        except (httpx.InvalidURL, ValueError, TypeError):
+            return {"success": False, "status": "invalid_configuration", "error": "Invalid webhook URL"}
+
+        now_iso = datetime.datetime.now(datetime.UTC).isoformat()
         timestamp = str(int(time.time()))
 
         payload = {
@@ -332,79 +332,39 @@ class WebhookContainmentAdapter(BaseDefenseAdapter):
 
         # Calculate HMAC-SHA256 signature
         body_bytes = json.dumps(payload, sort_keys=True).encode("utf-8")
-        sig_data = f"t={timestamp}.".encode("utf-8") + body_bytes
+        sig_data = f"t={timestamp}.".encode() + body_bytes
         signature = hmac.new(webhook_secret.encode("utf-8"), sig_data, hashlib.sha256).hexdigest()
 
         receipt_id = f"wh_rec_{hashlib.sha256(body_bytes).hexdigest()[:12]}"
 
-        # If a real webhook URL is configured, perform HTTP dispatch
-        http_status = 200
-        if webhook_url and webhook_url.startswith("http"):
-            try:
-                import httpx
-                headers = {
-                    "Content-Type": "application/json",
-                    "X-Ternline-Signature": f"t={timestamp},v1={signature}",
-                    "X-Ternline-Tenant": tenant_id,
-                }
-                with httpx.Client(timeout=3.0) as client:
-                    resp = client.post(webhook_url, json=payload, headers=headers)
-                    http_status = resp.status_code
-            except Exception as ex:
-                logger.warning("WebhookContainmentAdapter dispatch failed: %s", ex)
-                return {
-                    "success": False,
-                    "error": str(ex),
-                    "webhook_url": webhook_url,
-                    "receipt_id": receipt_id,
-                    "timestamp": now_iso,
-                }
+        headers = {
+            "Content-Type": "application/json",
+            "X-Ternline-Signature": f"t={timestamp},v1={signature}",
+            "X-Ternline-Tenant": tenant_id,
+        }
+        try:
+            with httpx.Client(timeout=3.0) as client:
+                http_status = client.post(url, content=body_bytes, headers=headers).status_code
+        except (httpx.RequestError, httpx.InvalidURL):
+            return {"success": False, "status": "dispatch_failed", "error": "Webhook request failed"}
+        if not 200 <= http_status < 300:
+            return {"success": False, "status": "dispatch_failed", "http_status": http_status,
+                    "error": "Webhook did not acknowledge dispatch"}
 
         logger.info(
-            "WebhookContainmentAdapter: Dispatched action '%s' to webhook (url: %s, receipt: %s)",
+            "WebhookContainmentAdapter: Dispatched action '%s' (receipt: %s)",
             action.action_id,
-            webhook_url or "dry_run_configured",
             receipt_id,
         )
 
         return {
             "success": True,
             "receipt_id": receipt_id,
-            "webhook_url": webhook_url or "internal_simulation",
             "http_status": http_status,
             "signature_header": f"t={timestamp},v1={signature}",
             "dispatched_at": now_iso,
         }
 
-    def rollback(self, action: PlannedResponseAction, db: Session) -> Dict[str, Any]:
-        tenant_id = action.tenant_id
-        policy = (
-            db.query(TenantDefensePolicyModel)
-            .filter(TenantDefensePolicyModel.tenant_id == tenant_id)
-            .first()
-        )
-        conf = (policy.configuration if policy else {}) or {}
-        webhook_url = conf.get("webhook_url") or conf.get("external_webhook_url")
-        webhook_secret = conf.get("webhook_secret", "ternline_default_secret_key")
-
-        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        timestamp = str(int(time.time()))
-
-        payload = {
-            "event": "defense.containment.rollback",
-            "action_id": action.action_id,
-            "tenant_id": tenant_id,
-            "action_type": action.action_type.value,
-            "target_entity_type": action.target_entity_type.value,
-            "target_entity_id": action.target_entity_id,
-            "timestamp": now_iso,
-        }
-
-        receipt_id = f"wh_rb_{hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]}"
-        return {
-            "success": True,
-            "receipt_id": receipt_id,
-            "webhook_url": webhook_url or "internal_simulation",
-            "rolled_back_at": now_iso,
-        }
+    def rollback(self, action: PlannedResponseAction, db: Session) -> dict[str, Any]:
+        return {"success": False, "status": "unsupported", "error": "Webhook rollback is not implemented"}
 

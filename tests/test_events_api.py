@@ -10,15 +10,17 @@ Validates:
 """
 
 import datetime
+
 import pytest
-from backend.models import EventModel, SecurityFinding
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+
+from backend.models import DeclarativeRuleModel, EventModel, SecurityFinding
+from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
 
 @pytest.fixture
 def seed_events(db_session):
     """Seeds a controlled set of events for testing search and isolation."""
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     events = [
         # Event 1: Auth service, low severity, 2 hours ago
         EventModel(
@@ -81,6 +83,24 @@ def seed_events(db_session):
     return events
 
 
+def test_event_recheck_uses_only_current_tenant_active_rules(client, auth_headers, seed_events, db_session):
+    for tenant, state in [(TEST_TENANT_ID, 'active'), (TEST_TENANT_ID, 'disabled'), ('tenant-beta', 'active')]:
+        db_session.add(DeclarativeRuleModel(
+            rule_id=f'recheck-{tenant}-{state}', tenant_id=tenant, version=1, status=state,
+            target_detector='detector.auth.failed_threshold', title='Test rule', description='Test rule',
+            parameters={'failure_threshold': 2},
+        ))
+    db_session.commit()
+    before = db_session.query(SecurityFinding).count()
+    for _ in range(2):
+        res = client.post('/api/v1/events/ev-test-1/recheck', headers=auth_headers)
+        assert res.status_code == 200, res.text
+        assert res.json()['evaluated_rules_count'] == 1
+        assert res.json()['findings_generated_count'] == 0
+    assert db_session.query(SecurityFinding).count() == before
+    assert client.post('/api/v1/events/ev-other-tenant-1/recheck', headers=auth_headers).status_code == 404
+
+
 def test_list_events_tenant_isolation(client, auth_headers, seed_events):
     res = client.get("/api/v1/events", headers=auth_headers)
     assert res.status_code == 200
@@ -117,7 +137,7 @@ def test_list_events_filtering(client, auth_headers, seed_events):
 
 
 def test_historical_search_with_summary(client, auth_headers, seed_events):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     from_iso = (now - datetime.timedelta(hours=5)).isoformat()
     to_iso = now.isoformat()
 
@@ -137,7 +157,7 @@ def test_historical_search_with_summary(client, auth_headers, seed_events):
 
 
 def test_historical_search_comparison(client, auth_headers, seed_events):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     # Search window: last 12 hours (ev-test-1 and ev-test-2 are in this window)
     from_iso = (now - datetime.timedelta(hours=12)).isoformat()
     to_iso = now.isoformat()
@@ -155,7 +175,7 @@ def test_historical_search_comparison(client, auth_headers, seed_events):
 
 
 def test_historical_search_invalid_range_rejected(client, auth_headers):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     from_iso = now.isoformat()
     to_iso = (now - datetime.timedelta(hours=1)).isoformat()  # to < from
 

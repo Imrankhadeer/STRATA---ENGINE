@@ -14,18 +14,19 @@ Covers:
 """
 
 import concurrent.futures
-import datetime
 import uuid
+
 import pytest
 from sqlalchemy.orm import Session
 
-from backend.db.session import get_db, engine
+from backend.db.session import engine
+from backend.defense.planner import ResponsePlanner
 from backend.models import (
     Base,
-    Tenant,
-    SecurityFinding,
     DefenseActionModel,
     DefenseAuditLogModel,
+    SecurityFinding,
+    Tenant,
     TenantDefensePolicyModel,
 )
 from backend.schemas.defense import (
@@ -36,10 +37,8 @@ from backend.schemas.defense import (
     CredentialAuthority,
     ProtectionMode,
     TargetEntityType,
-    canonicalize_parameters,
     compute_action_fingerprint,
 )
-from backend.defense.planner import ResponsePlanner
 from backend.schemas.investigation import InvestigationFinding
 
 
@@ -242,7 +241,7 @@ def test_reject_protected_entities(db_session: Session):
 
 
 def test_reject_injection_characters_in_target(db_session: Session):
-    finding = create_test_finding(db_session)
+    create_test_finding(db_session)
     planner = ResponsePlanner(db_session)
 
     # Shell injection in target

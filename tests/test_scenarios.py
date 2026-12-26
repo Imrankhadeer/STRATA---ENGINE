@@ -1,12 +1,8 @@
-from tests.conftest import TEST_APP_ID, RAW_TEST_API_KEY
 from cyber_engine import CyberEngine
-from scenarios.synthetic_services import (
-    ApiServiceSimulator,
-    WorkerServiceSimulator,
-    DatabaseServiceSimulator
-)
-from scenarios.run_scenario import run_synthetic_scenario
+
 from backend.models import EventModel, SecurityFinding
+from scenarios.run_scenario import run_synthetic_scenario
+from tests.conftest import RAW_TEST_API_KEY, TEST_APP_ID
 
 
 def test_synthetic_services_and_scenario_runner(client, db_session):

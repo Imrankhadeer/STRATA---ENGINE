@@ -1,0 +1,5 @@
+target-version = "py312"
+
+[lint.flake8-bugbear]
+# These are declarative FastAPI descriptors, not mutable application defaults.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Security", "backend.core.auth.require_permission"]

@@ -1,24 +1,44 @@
-import uuid
 import datetime
+import uuid
+
 import pytest
-from starlette.testclient import TestClient
-from sqlalchemy.orm import Session
-
-from backend.main import app
-from backend.db.session import get_db, engine
-from backend.models import UserModel, Tenant
-from backend.core.security import (
-    hash_password,
-    verify_password,
-    validate_password_strength,
-    auth_rate_limiter,
-)
-from backend.core.auth import _validate_human_session
 from fastapi import HTTPException
-from backend.core.email import email_service
+from sqlalchemy.orm import Session
+from starlette.testclient import TestClient
 
+from backend.core.auth import _validate_human_session, create_operator_token
+from backend.core.email import email_service
+from backend.core.security import (
+    auth_rate_limiter,
+    hash_password,
+    validate_password_strength,
+    verify_password,
+)
+from backend.db.session import engine
+from backend.main import app
+from backend.models import ApiKey, Tenant, TenantDefensePolicyModel, UserModel
 
 client = TestClient(app)
+
+
+@pytest.mark.parametrize(('offset', 'expected'), [(None, 400), (-60, 400), (60, 200)])
+def test_password_reset_requires_future_expiry(client, db_session, offset, expected):
+    token = uuid.uuid4().hex
+    expiry = None if offset is None else (
+        datetime.datetime.now(datetime.UTC) + datetime.timedelta(seconds=offset)
+    )
+    user = UserModel(id=f'user-{token[:12]}', tenant_id='tenant-alpha',
+                     email=f'{token}@test-ternline.io', hashed_password='unchanged',
+                     reset_token=token, reset_token_expires_at=expiry)
+    db_session.add(user)
+    db_session.commit()
+    response = client.post('/api/v1/auth/reset-password', json={
+        'token': token, 'new_password': 'NewSecurePassword123!',
+    })
+    assert response.status_code == expected, response.text
+    db_session.refresh(user)
+    assert user.reset_token == (None if expected == 200 else token)
+    assert (user.hashed_password != 'unchanged') == (expected == 200)
 
 
 def test_password_change_version_invalidates_existing_human_session(db_session):
@@ -108,7 +128,10 @@ def test_password_strength_validation():
     assert ok and err is None
 
 
-def test_user_registration_flow_and_email_dispatch():
+def test_user_registration_flow_and_email_dispatch(monkeypatch):
+    from backend.config import settings
+    monkeypatch.setattr(settings, 'AWS_SES_SOURCE', None)
+    monkeypatch.setattr(settings, 'SMTP_HOST', None)
     test_email = "alice@test-ternline.io"
     payload = {
         "email": test_email,
@@ -120,7 +143,7 @@ def test_user_registration_flow_and_email_dispatch():
     assert resp.status_code == 201, resp.text
     data = resp.json()
     assert data["success"] is True
-    assert "verification email has been sent" in data["message"].lower()
+    assert "verification email was not sent" in data["message"].lower()
 
     # Verify email was captured by email delivery service
     last_email = email_service.get_last_sent_email()
@@ -137,6 +160,11 @@ def test_user_registration_flow_and_email_dispatch():
         assert user.is_verified is False
         assert user.verification_token == token
         assert user.role == "admin"
+        policy = db.query(TenantDefensePolicyModel).filter_by(tenant_id=user.tenant_id).one()
+        assert policy.default_mode == 'observe'
+        assert policy.is_active
+        assert not db.query(ApiKey).filter_by(tenant_id=user.tenant_id).count()
+    assert 'create an api key' in data['message'].lower()
 
 
 def test_unverified_user_cannot_login():
@@ -216,7 +244,7 @@ def test_invalid_and_expired_verification_token():
 
     with Session(engine) as db:
         u = db.query(UserModel).filter(UserModel.email == test_email).first()
-        u.verification_token_expires_at = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+        u.verification_token_expires_at = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=1)
         db.commit()
 
     exp_resp = client.post("/api/v1/auth/verify-email", json={"token": token})
@@ -269,6 +297,28 @@ def test_auth_brute_force_rate_limiting():
     assert blocked_resp.status_code == 429
     assert "too many" in blocked_resp.json()["detail"].lower()
 
+
+
+@pytest.mark.parametrize('case', ['cross-tenant', 'inactive', 'unverified', 'non-human'])
+def test_change_password_rejects_invalid_operator(client, db_session, case):
+    email = f'{uuid.uuid4().hex}@test-ternline.io'
+    password = 'CurrentSecure123!'
+    old_hash = hash_password(password)
+    user = UserModel(id=f'user-{uuid.uuid4().hex[:12]}', tenant_id='tenant-alpha',
+                     email=email, hashed_password=old_hash, is_active=case != 'inactive',
+                     is_verified=case != 'unverified')
+    db_session.add(user)
+    tenant_id = user.tenant_id
+    if case == 'cross-tenant':
+        tenant_id = f'tenant-{uuid.uuid4().hex[:10]}'
+        db_session.add(Tenant(id=tenant_id, name='Other', is_active=True))
+    db_session.commit()
+    token = create_operator_token(email, tenant_id, [], is_human=case != 'non-human')
+    res = client.post('/api/v1/auth/change-password', headers={'Authorization': f'Bearer {token}'},
+                      json={'current_password': password, 'new_password': 'NewSecure123!'})
+    assert res.status_code == 403, res.text
+    db_session.refresh(user)
+    assert user.hashed_password == old_hash
 
 
 def test_change_password_flow():

@@ -6,10 +6,10 @@ and enforces safety guards against credential leakage and unbounded context size
 """
 
 import re
-from typing import Set, Optional, Dict, Any
+from typing import Any
 
 # Official Meta Model Identifiers (Llama 3 / 3.1 / 3.2 / 3.3, Muse Spark / Wonder, and Llama Guard)
-OFFICIAL_META_MODELS: Set[str] = {
+OFFICIAL_META_MODELS: set[str] = {
     # Official Meta Dev Platform Models (dev.meta.ai)
     "muse-spark-1.3",
     "muse-spark-1.3-contributor",
@@ -67,7 +67,7 @@ def is_genuine_meta_model(model_identifier: str) -> bool:
     return bool(re.match(pattern, normalized, re.IGNORECASE))
 
 
-def sanitize_sensitive_data(payload: Dict[str, Any]) -> Dict[str, Any]:
+def sanitize_sensitive_data(payload: dict[str, Any]) -> dict[str, Any]:
     """
     Redacts credentials, API keys, passwords, and tokens before logging
     or sending telemetry to external services.
@@ -77,7 +77,7 @@ def sanitize_sensitive_data(payload: Dict[str, Any]) -> Dict[str, Any]:
         "access_token", "refresh_token", "credit_card", "ssn"
     }
 
-    sanitized = {}
+    sanitized: dict[str, Any] = {}
     for k, v in payload.items():
         if any(s in k.lower() for s in sensitive_keys):
             sanitized[k] = "[REDACTED]"

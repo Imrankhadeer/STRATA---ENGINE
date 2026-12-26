@@ -6,23 +6,25 @@ health probing, end-to-end ingestion tests, and API key provisioning.
 
 import json
 import os
-import sys
 import time
 import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from datetime import UTC, datetime
+from typing import Any
 
 import httpx
 import jsonschema
 
-from mcp_server.schemas import CANONICAL_EVENT_SCHEMA, TEMPLATES, RECOMMENDED_EVENT_TYPES
+from mcp_server.schemas import (
+    CANONICAL_EVENT_SCHEMA,
+    TEMPLATES,
+)
 
 DEFAULT_ENDPOINT = os.getenv("TERNLINE_ENDPOINT", "https://ternline.vercel.app")
 DEFAULT_API_KEY = os.getenv("TERNLINE_API_KEY")
 
 
 # --- Tool 1: Get SDK Integration Instructions ---
-def get_sdk_instructions(language: str) -> Dict[str, Any]:
+def get_sdk_instructions(language: str) -> dict[str, Any]:
     """
     Returns step-by-step developer integration instructions for the specified programming language.
     """
@@ -228,7 +230,7 @@ tokio::spawn(async move {
 
 
 # --- Tool 2: Generate Drop-in Middleware ---
-def generate_middleware(framework: str, app_id: Optional[str] = None, service_id: Optional[str] = None) -> Dict[str, Any]:
+def generate_middleware(framework: str, app_id: str | None = None, service_id: str | None = None) -> dict[str, Any]:
     """
     Generates drop-in telemetry middleware tailored to the target web framework and service names.
     """
@@ -270,7 +272,7 @@ Tailored for:
 
 
 # --- Tool 3: Validate Telemetry Event Offline ---
-def validate_event(event: Dict[str, Any]) -> Dict[str, Any]:
+def validate_event(event: dict[str, Any]) -> dict[str, Any]:
     """
     Validates a telemetry JSON event payload against the Canonical Event Schema Draft 7 without network round-trips.
     """
@@ -314,7 +316,7 @@ def validate_event(event: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # --- Tool 4: Engine Health Probe ---
-def probe_health(endpoint: Optional[str] = None) -> Dict[str, Any]:
+def probe_health(endpoint: str | None = None) -> dict[str, Any]:
     """
     Tests network reachability, engine health, and database connectivity.
     """
@@ -350,7 +352,7 @@ def probe_health(endpoint: Optional[str] = None) -> Dict[str, Any]:
                     "message": f"Engine returned non-200 status: {resp.status_code}"
                 }
                 return {"content": [{"type": "text", "text": json.dumps(result, indent=2)}], "isError": True}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Keep probe failures in the tool response.
         elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
         result = {
             "reachable": False,
@@ -364,14 +366,14 @@ def probe_health(endpoint: Optional[str] = None) -> Dict[str, Any]:
 
 # --- Tool 5: Emit Test Event ---
 def emit_test_event(
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-    app_id: Optional[str] = None,
-    service_id: Optional[str] = None,
-    event_type: Optional[str] = None,
-    severity: Optional[str] = None,
-    attributes: Optional[Dict[str, Any]] = None
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+    app_id: str | None = None,
+    service_id: str | None = None,
+    event_type: str | None = None,
+    severity: str | None = None,
+    attributes: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """
     Constructs a compliant Canonical Event and emits it directly to the Ternline engine.
     Verifies end-to-end ingestion pipeline and authentication.
@@ -380,7 +382,7 @@ def emit_test_event(
     key = api_key or DEFAULT_API_KEY
     url = f"{target}/v1/events"
 
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = datetime.now(UTC).isoformat()
     event_payload = {
         "event_id": f"evt_probe_{uuid.uuid4().hex[:16]}",
         "schema_version": "1.0.0",
@@ -438,7 +440,7 @@ def emit_test_event(
                     "message": f"Engine rejected event with HTTP {resp.status_code}."
                 }
                 return {"content": [{"type": "text", "text": json.dumps(result, indent=2)}], "isError": True}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Keep submission failures in the tool response.
         elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
         result = {
             "success": False,
@@ -452,11 +454,11 @@ def emit_test_event(
 # --- Tool 6: Provision API Key ---
 def provision_key(
     app_id: str,
-    endpoint: Optional[str] = None,
-    admin_key: Optional[str] = None,
-    scopes: Optional[List[str]] = None,
-    expires_in_days: Optional[int] = None
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    admin_key: str | None = None,
+    scopes: list[str] | None = None,
+    expires_in_days: int | None = None,
+) -> dict[str, Any]:
     """
     Registers a new microservice and issues a cryptographically hashed API key.
     Requires an active administrator API key.
@@ -467,7 +469,7 @@ def provision_key(
         return {"content": [{"type": "text", "text": "An admin API key is required. Set TERNLINE_API_KEY or pass admin_key."}], "isError": True}
     url = f"{target}/api/v1/keys"
 
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "app_id": app_id,
         "scopes": scopes or ["events:ingest"]
     }
@@ -508,7 +510,7 @@ def provision_key(
                     "message": "Key provisioning failed. Ensure your admin key has 'keys:admin' permissions."
                 }
                 return {"content": [{"type": "text", "text": json.dumps(result, indent=2)}], "isError": True}
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Keep provisioning failures in the tool response.
         result = {
             "success": False,
             "error": str(e),
@@ -519,12 +521,12 @@ def provision_key(
 
 # --- Tool 7: Query Security Findings ---
 def query_findings(
-    severity: Optional[str] = None,
-    detector_id: Optional[str] = None,
+    severity: str | None = None,
+    detector_id: str | None = None,
     limit: int = 20,
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """
     Queries real-time security findings detected across microservices by Fast Track detectors.
     """
@@ -534,7 +536,7 @@ def query_findings(
         return {"content": [{"type": "text", "text": "An API key is required. Set TERNLINE_API_KEY or pass api_key."}], "isError": True}
     url = f"{target}/api/v1/findings"
 
-    params: Dict[str, Any] = {"limit": min(limit, 100)}
+    params: dict[str, Any] = {"limit": min(limit, 100)}
     if severity:
         params["severity"] = severity.lower().strip()
     if detector_id:
@@ -558,19 +560,19 @@ def query_findings(
                     "content": [{"type": "text", "text": f"Error querying findings: HTTP {resp.status_code} - {resp.text}"}],
                     "isError": True,
                 }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Preserve the tool error response on upstream failures.
         return {"content": [{"type": "text", "text": f"Connection failed to {url}: {e}"}], "isError": True}
 
 
 # --- Tool 8: Query Incidents ---
 def query_incidents(
-    status: Optional[str] = None,
-    severity: Optional[str] = None,
-    service: Optional[str] = None,
+    status: str | None = None,
+    severity: str | None = None,
+    service: str | None = None,
     limit: int = 20,
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """
     Queries aggregated multi-service incident cases correlated by the Incident Correlator.
     """
@@ -580,7 +582,7 @@ def query_incidents(
         return {"content": [{"type": "text", "text": "An API key is required. Set TERNLINE_API_KEY or pass api_key."}], "isError": True}
     url = f"{target}/api/v1/incidents"
 
-    params: Dict[str, Any] = {"limit": max(1, min(limit, 200))}
+    params: dict[str, Any] = {"limit": max(1, min(limit, 200))}
     if status:
         params["status"] = status.lower().strip()
     if severity:
@@ -606,14 +608,14 @@ def query_incidents(
                     "content": [{"type": "text", "text": f"Error querying incidents: HTTP {resp.status_code} - {resp.text}"}],
                     "isError": True,
                 }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Preserve the tool error response on upstream failures.
         return {"content": [{"type": "text", "text": f"Connection failed to {url}: {e}"}], "isError": True}
 
 
 def get_defense_policy(
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """Fetches the authenticated tenant's current Active Defense policy."""
     target = (endpoint or DEFAULT_ENDPOINT).rstrip("/")
     key = api_key or DEFAULT_API_KEY
@@ -633,16 +635,16 @@ def get_defense_policy(
                 "content": [{"type": "text", "text": f"Error querying defense policy: HTTP {response.status_code} - {response.text}"}],
                 "isError": True,
             }
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - Preserve the tool error response on upstream failures.
         return {"content": [{"type": "text", "text": f"Connection failed to {url}: {exc}"}], "isError": True}
 
 
 # --- Tool 9: Deep Search AI Investigation ---
 def run_deep_search(
     query: str,
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """
     Executes a Deep Track AI investigation against telemetry events using Meta Muse AI with mathematical citation audits.
     """
@@ -678,7 +680,7 @@ def run_deep_search(
                     "content": [{"type": "text", "text": f"Investigation failed: HTTP {resp.status_code} - {resp.text}"}],
                     "isError": True,
                 }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Preserve the tool error response on upstream failures.
         return {"content": [{"type": "text", "text": f"Connection failed to {url}: {e}"}], "isError": True}
 
 
@@ -687,9 +689,9 @@ def match_threat_intel(
     query: str,
     time_window_hours: int = 24,
     limit: int = 20,
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """
     Cross-references an IP address, domain, query pattern, or keyword against active Indicators of Compromise (IOCs)
     and stored telemetry to determine microservice blast radius.
@@ -728,7 +730,7 @@ def match_threat_intel(
                     "content": [{"type": "text", "text": f"Threat intel match failed: HTTP {resp.status_code} - {resp.text}"}],
                     "isError": True,
                 }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Preserve the tool error response on upstream failures.
         return {"content": [{"type": "text", "text": f"Connection failed to {url}: {e}"}], "isError": True}
 
 
@@ -738,9 +740,9 @@ def contain_incident(
     rationale: str,
     contain_ips: bool = True,
     contain_credentials: bool = True,
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """
     Triggers active defense containment for an incident across all attacker IPs and compromised credentials.
     """
@@ -776,15 +778,15 @@ def contain_incident(
                     "content": [{"type": "text", "text": f"Incident containment failed: HTTP {resp.status_code} - {resp.text}"}],
                     "isError": True,
                 }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Preserve the tool error response on upstream failures.
         return {"content": [{"type": "text", "text": f"Connection failed to {url}: {e}"}], "isError": True}
 
 
 # --- Tool 12: List Declarative Detection Rules ---
 def list_detection_rules(
-    endpoint: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    endpoint: str | None = None,
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """
     Lists active Fast Track declarative detection rules configured in the Ternline engine.
     """
@@ -810,5 +812,5 @@ def list_detection_rules(
                     "content": [{"type": "text", "text": f"Error listing rules: HTTP {resp.status_code} - {resp.text}"}],
                     "isError": True,
                 }
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Preserve the tool error response on upstream failures.
         return {"content": [{"type": "text", "text": f"Connection failed to {url}: {e}"}], "isError": True}

@@ -1,17 +1,16 @@
+import datetime
 import hashlib
 import secrets
-import datetime
-from typing import Optional, List, Set, Tuple, Any
-from fastapi import Security, HTTPException, status, Depends, Request
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.orm import Session
+
 import jwt
+from fastapi import Depends, HTTPException, Request, Security, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
 
 from backend.config import settings
 from backend.db.session import get_db
 from backend.models import ApiKey, Tenant, UserModel
 from backend.ops.bus import ops_bus
-
 
 security_bearer = HTTPBearer(auto_error=False)
 
@@ -53,7 +52,7 @@ class Permission:
 
 
 
-ALL_PERMISSIONS: Set[str] = {
+ALL_PERMISSIONS: set[str] = {
     Permission.EVENTS_INGEST,
     Permission.FINDINGS_READ,
     Permission.INVESTIGATIONS_READ,
@@ -129,7 +128,7 @@ ROLE_PERMISSIONS = {
 }
 
 
-def get_role_permissions(role: str) -> List[str]:
+def get_role_permissions(role: str) -> list[str]:
     return ROLE_PERMISSIONS.get(role.lower(), ROLE_PERMISSIONS[Role.VIEWER])
 
 
@@ -138,7 +137,7 @@ def hash_api_key(raw_key: str) -> str:
     return hashlib.sha256(raw_key.strip().encode("utf-8")).hexdigest()
 
 
-def generate_api_key(tenant_id: str, app_id: str, prefix: str = "ce_live_") -> Tuple[str, str]:
+def generate_api_key(tenant_id: str, app_id: str, prefix: str = "ce_live_") -> tuple[str, str]:
     """
     Generates a secure cryptographically random API key.
     Returns (raw_key, key_hash).
@@ -152,17 +151,17 @@ def generate_api_key(tenant_id: str, app_id: str, prefix: str = "ce_live_") -> T
 def create_operator_token(
     principal: str,
     tenant_id: str,
-    scopes: Optional[List[str]] = None,
+    scopes: list[str] | None = None,
     expires_in_seconds: int = 3600,
     is_human: bool = True,
     app_id: str = "operator-console",
     role: str = "owner",
-    auth_version: Optional[int] = None,
+    auth_version: int | None = None,
 ) -> str:
     """
     Issues a cryptographically signed JWT representing a verified operator session.
     """
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     exp = now + datetime.timedelta(seconds=expires_in_seconds)
     payload = {
         "sub": principal.strip(),
@@ -183,7 +182,7 @@ def create_operator_token(
 
 def verify_operator_token(
     token: str,
-    expected_tenant_id: Optional[str] = None,
+    expected_tenant_id: str | None = None,
 ) -> dict:
     """
     Verifies signature, expiration, issuer, and audience of an operator JWT.
@@ -207,7 +206,7 @@ def verify_operator_token(
     except jwt.PyJWTError as e:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid operator token: {str(e)}",
+            detail=f"Invalid operator token: {e!s}",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -226,9 +225,9 @@ class AuthContext:
         tenant_id: str,
         app_id: str,
         key_id: str,
-        operator_principal: Optional[str] = None,
+        operator_principal: str | None = None,
         is_human: bool = False,
-        permissions: Optional[Set[str]] = None,
+        permissions: set[str] | None = None,
         auth_type: str = "api_key",
         role: str = "viewer",
     ):
@@ -339,10 +338,10 @@ def get_current_auth(
 
     # Key expiration
     if api_key_record.expires_at:
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         exp = api_key_record.expires_at
         if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=datetime.timezone.utc)
+            exp = exp.replace(tzinfo=datetime.UTC)
         if exp < now:
             ops_bus.publish(
                 component="auth",

@@ -14,23 +14,20 @@ Safety Invariants:
 5. Deterministic execution (<10ms, 0 LLM inference calls).
 """
 
-from typing import Dict, List, Optional, Set, Tuple, Any, Union
 import datetime
 import logging
-from collections import OrderedDict
+from typing import Any
 
 from backend.detection.baseline import BaseDetector, Finding
-from backend.schemas.events import CanonicalEvent
-from backend.schemas.declarative_spec import (
-    GenericDeclarativeRuleDefinition,
-    FieldCondition,
-    SequenceStage,
-)
 from backend.detection.state_store import (
     BaseCorrelationStore,
     InMemoryCorrelationStateStore,
-    RedisCorrelationStateStore,
 )
+from backend.schemas.declarative_spec import (
+    FieldCondition,
+    GenericDeclarativeRuleDefinition,
+)
+from backend.schemas.events import CanonicalEvent
 
 logger = logging.getLogger("cyber_engine.generic_evaluator")
 
@@ -146,23 +143,24 @@ class _TraceSequenceState:
     State window for a single group key (e.g. tenant_id + trace_id) in sequence correlation.
     """
     __slots__ = (
-        "first_seen", "last_seen", "stage_matches",
-        "seen_event_ids", "finding_emitted"
+        "finding_emitted",
+        "first_seen",
+        "last_seen",
+        "seen_event_ids",
+        "stage_matches",
     )
 
     def __init__(self, timestamp: datetime.datetime):
         self.first_seen: datetime.datetime = timestamp
         self.last_seen: datetime.datetime = timestamp
         # stage_id -> list of matching CanonicalEvents
-        self.stage_matches: Dict[str, List[CanonicalEvent]] = {}
-        self.seen_event_ids: Set[str] = set()
+        self.stage_matches: dict[str, list[CanonicalEvent]] = {}
+        self.seen_event_ids: set[str] = set()
         self.finding_emitted: bool = False
 
     def update_time(self, ts: datetime.datetime):
-        if ts < self.first_seen:
-            self.first_seen = ts
-        if ts > self.last_seen:
-            self.last_seen = ts
+        self.first_seen = min(self.first_seen, ts)
+        self.last_seen = max(self.last_seen, ts)
 
 
 class _ThresholdCounterState:
@@ -170,8 +168,13 @@ class _ThresholdCounterState:
     State window for a single group key (e.g. tenant_id + source_resource) in threshold counting.
     """
     __slots__ = (
-        "first_seen", "last_seen", "count", "aggregated_value",
-        "seen_event_ids", "finding_emitted", "matching_events"
+        "aggregated_value",
+        "count",
+        "finding_emitted",
+        "first_seen",
+        "last_seen",
+        "matching_events",
+        "seen_event_ids",
     )
 
     def __init__(self, timestamp: datetime.datetime):
@@ -179,15 +182,13 @@ class _ThresholdCounterState:
         self.last_seen: datetime.datetime = timestamp
         self.count: int = 0
         self.aggregated_value: float = 0.0
-        self.seen_event_ids: Set[str] = set()
+        self.seen_event_ids: set[str] = set()
         self.finding_emitted: bool = False
-        self.matching_events: List[CanonicalEvent] = []
+        self.matching_events: list[CanonicalEvent] = []
 
     def update_time(self, ts: datetime.datetime):
-        if ts < self.first_seen:
-            self.first_seen = ts
-        if ts > self.last_seen:
-            self.last_seen = ts
+        self.first_seen = min(self.first_seen, ts)
+        self.last_seen = max(self.last_seen, ts)
 
 
 class GenericDeclarativeEvaluator(BaseDetector):
@@ -199,7 +200,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
     def __init__(
         self,
         rule_id: str,
-        version: Union[int, str],
+        version: int | str,
         title: str,
         description: str,
         spec: GenericDeclarativeRuleDefinition,
@@ -207,7 +208,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
         max_tracked_keys: int = 10_000,
         max_future_skew_seconds: float = 300.0,
         max_late_arrival_seconds: float = 86400.0,
-        state_store: Optional[BaseCorrelationStore] = None,
+        state_store: BaseCorrelationStore | None = None,
     ):
         self.detector_id = rule_id
         self.detector_version = str(version)
@@ -226,7 +227,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
         )
 
         # Monotonic time watermark per tenant to prevent future-timestamp cache eviction (Hypothesis 1)
-        self._tenant_watermarks: Dict[str, datetime.datetime] = {}
+        self._tenant_watermarks: dict[str, datetime.datetime] = {}
 
     @property
     def _sequence_windows(self):
@@ -254,7 +255,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
         self._tenant_watermarks.clear()
         self.state_store.reset()
 
-    def _extract_group_key(self, event: CanonicalEvent) -> Optional[Tuple[str, ...]]:
+    def _extract_group_key(self, event: CanonicalEvent) -> tuple[str, ...] | None:
         """
         Extracts the tuple group key from the event based on spec.group_by.
         If any required group_by field is missing or None on the event, returns None (fails closed).
@@ -267,7 +268,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
             key_parts.append(str(val))
         return tuple(key_parts)
 
-    def _match_sequence_stage(self, event: CanonicalEvent) -> Optional[str]:
+    def _match_sequence_stage(self, event: CanonicalEvent) -> str | None:
         """
         Checks which stage of the sequence rule this event satisfies.
         Supports both 'all' (conjunctive) and 'any' (disjunctive) condition matching.
@@ -290,7 +291,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
 
         return None
 
-    def evaluate(self, event: CanonicalEvent) -> Optional[Finding]:
+    def evaluate(self, event: CanonicalEvent) -> Finding | None:
         """
         Evaluates an event deterministically against the declarative rule specification.
         Returns a Finding if the rule triggers, else None.
@@ -302,7 +303,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
         # Standardize timestamp to UTC timezone
         ev_ts = event.timestamp
         if ev_ts.tzinfo is None:
-            ev_ts = ev_ts.replace(tzinfo=datetime.timezone.utc)
+            ev_ts = ev_ts.replace(tzinfo=datetime.UTC)
 
         # 1. Monotonic tenant watermark tracking and clock-skew defenses
         watermark = self._tenant_watermarks.get(tenant_id)
@@ -311,7 +312,7 @@ class GenericDeclarativeEvaluator(BaseDetector):
             effective_watermark = ev_ts
         else:
             if watermark.tzinfo is None:
-                watermark = watermark.replace(tzinfo=datetime.timezone.utc)
+                watermark = watermark.replace(tzinfo=datetime.UTC)
                 self._tenant_watermarks[tenant_id] = watermark
 
             future_skew = (ev_ts - watermark).total_seconds()

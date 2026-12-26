@@ -3,31 +3,33 @@ FastAPI router for controlled synthetic scenario simulations.
 
 Provides:
 - POST /api/v1/simulation/run — Gated synthetic scenario launcher (exfiltration, brute-force, normal)
-- GET /api/v1/demo/session — Development-only session bootstrap for the local console
 """
 
-from typing import List, Optional, Literal
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field
-import uuid
 import datetime
+import logging
+import uuid
+from typing import Literal
 
-from backend.config import settings
-from backend.db.session import get_db
-from backend.core.auth import AuthContext, Permission, require_permission
-from backend.models import EventModel, SecurityFinding, ApiKey, Tenant
-from backend.schemas.events import CanonicalEvent
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
 from backend.api.ingest import fast_detectors
+from backend.config import settings
+from backend.core.auth import AuthContext, Permission, require_permission
+from backend.db.session import get_db
 from backend.detection.registry import runtime_rule_registry
+from backend.models import EventModel, SecurityFinding
 from backend.ops.bus import ops_bus
+from backend.schemas.events import CanonicalEvent
 from scenarios.synthetic_services import (
     ApiServiceSimulator,
-    WorkerServiceSimulator,
     DatabaseServiceSimulator,
+    WorkerServiceSimulator,
 )
 
-router = APIRouter(prefix="/api/v1", tags=["Simulation & Demo"])
+router = APIRouter(prefix="/api/v1", tags=["Simulation"])
+logger = logging.getLogger(__name__)
 
 
 class SimulationRequest(BaseModel):
@@ -41,17 +43,11 @@ class SimulationResponse(BaseModel):
     run_id: str
     scenario: str
     status: str
-    trace_id: Optional[str]
+    trace_id: str | None
     events_emitted: int
     findings_generated: int
-    finding_ids: List[str]
+    finding_ids: list[str]
     message: str
-
-
-class DemoSessionResponse(BaseModel):
-    api_key: str
-    tenant_id: str
-    app_id: str
 
 
 class _InProcessEngineEmitter:
@@ -64,22 +60,22 @@ class _InProcessEngineEmitter:
         self.app_id = app_id
         self.db = db
         self.emitted_count = 0
-        self.generated_findings: List[SecurityFinding] = []
+        self.generated_findings: list[SecurityFinding] = []
 
     def emit(
         self,
         event_type: str,
-        attributes: Optional[dict] = None,
+        attributes: dict | None = None,
         severity: str = "info",
-        source_resource: Optional[str] = None,
-        target_resource: Optional[str] = None,
-        trace_id: Optional[str] = None,
-        request_id: Optional[str] = None,
-        service: Optional[str] = None,
-        provenance: Optional[dict] = None,
+        source_resource: str | None = None,
+        target_resource: str | None = None,
+        trace_id: str | None = None,
+        request_id: str | None = None,
+        service: str | None = None,
+        provenance: dict | None = None,
     ):
         event_id = f"ev-sim-{uuid.uuid4().hex[:12]}"
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
 
         canonical = CanonicalEvent(
             event_id=event_id,
@@ -163,8 +159,9 @@ class _InProcessEngineEmitter:
             family = getattr(detector, "detector_id", "")
             if family in covered_families:
                 continue
-            finding = detector.evaluate(canonical)
-            if finding:
+            native_finding = detector.evaluate(canonical)
+            if native_finding:
+                finding = native_finding
                 db_finding = SecurityFinding(
                     finding_id=finding.finding_id,
                     tenant_id=self.tenant_id,
@@ -205,10 +202,10 @@ async def run_simulation(
     Security Gate: Disabled in production unless explicitly enabled.
     Reuses existing synthetic services; strictly rejects arbitrary code or shell injection.
     """
-    if settings.ENVIRONMENT.lower() == "production" or (settings.ENVIRONMENT != "development" and not getattr(settings, "ALLOW_SIMULATION_API", False)):
+    if not settings.simulation_enabled:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Simulation API is strictly disabled in production environments.",
+            detail="Simulation API requires explicitly enabled development mode.",
         )
 
     run_id = f"sim-run-{uuid.uuid4().hex[:8]}"
@@ -284,8 +281,8 @@ async def run_simulation(
         try:
             from backend.incidents.correlator import IncidentCorrelator
             IncidentCorrelator(db).correlate_finding(f)
-        except Exception as e:
-            logger.warning("Simulation incident auto-correlation error: %s", e)
+        except Exception:
+            logger.warning("Simulation incident auto-correlation error", exc_info=True)
 
     ops_bus.publish(
         component="simulation",
@@ -306,33 +303,4 @@ async def run_simulation(
         findings_generated=len(emitter.generated_findings),
         finding_ids=finding_ids,
         message=f"Simulation '{payload.scenario}' completed. Emitted {emitter.emitted_count} events, generated {len(finding_ids)} security findings.",
-    )
-
-
-@router.get("/demo/session", response_model=DemoSessionResponse)
-async def get_demo_session(db: Session = Depends(get_db)):
-    """
-    Development-only endpoint that returns credentials for the baseline development tenant.
-    Allows the browser console to authenticate seamlessly during local testing.
-    Strictly blocked in production and staging environments.
-    """
-    env = settings.ENVIRONMENT.lower()
-    if env in ("production", "staging") or env != "development":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Demo session bootstrap is only permitted in development environments.",
-        )
-
-    # Return baseline development credentials matching actual DB state
-    from backend.core.auth import hash_api_key
-    raw_key = "ce_live_test_api_key_secret_12345"
-    key_hash = hash_api_key(raw_key)
-    api_key_rec = db.query(ApiKey).filter(ApiKey.key_hash == key_hash, ApiKey.is_active == True).first()
-    tenant_id = api_key_rec.tenant_id if api_key_rec else "tenant-alpha"
-    app_id = api_key_rec.app_id if api_key_rec else "payments-api"
-
-    return DemoSessionResponse(
-        api_key=raw_key,
-        tenant_id=tenant_id,
-        app_id=app_id,
     )

@@ -9,25 +9,23 @@ Validates candidate declarative rules against standard incident evaluation suite
 5. Invariant: Detection on the Fast Track remains 100% deterministic (0 LLM calls per event).
 """
 
-from typing import Dict, List, Optional
-import datetime
 import logging
 
-logger = logging.getLogger("cyber_engine.replay")
-
-from backend.schemas.rules import (
-    DeclarativeRule,
-    ReplayValidationMetrics,
-    ApprovalRecord,
-    CrossServiceRuleParameters,
-    BruteForceRuleParameters,
-)
+from backend.detection.baseline import BaseDetector, BruteForceLoginDetector
+from backend.detection.correlation import CrossServiceExfiltrationDetector
 from backend.investigation.evaluation_suite import (
     EvaluationScenario,
     build_evaluation_suite,
 )
-from backend.detection.baseline import BaseDetector, BruteForceLoginDetector
-from backend.detection.correlation import CrossServiceExfiltrationDetector
+from backend.schemas.rules import (
+    ApprovalRecord,
+    BruteForceRuleParameters,
+    CrossServiceRuleParameters,
+    DeclarativeRule,
+    ReplayValidationMetrics,
+)
+
+logger = logging.getLogger("cyber_engine.replay")
 
 
 class ReplayValidationEngine:
@@ -35,10 +33,10 @@ class ReplayValidationEngine:
     Evaluates candidate declarative rules by replaying reproducible scenario suites.
     """
 
-    def __init__(self, scenarios: Optional[Dict[str, EvaluationScenario]] = None):
+    def __init__(self, scenarios: dict[str, EvaluationScenario] | None = None):
         self.scenarios = scenarios or build_evaluation_suite()
 
-    def instantiate_detector(self, rule: DeclarativeRule) -> BaseDetector:
+    def instantiate_detector(self, rule: DeclarativeRule, *, isolated: bool = False) -> BaseDetector:
         """
         Instantiates the deterministic detector with the rule's validated declarative parameters.
         Supports both generic declarative rules and legacy detector configurations.
@@ -79,16 +77,22 @@ class ReplayValidationEngine:
             )
         else:
             # Generic declarative evaluation (supports detector.deep_track.promoted, generic.declarative, and all custom/promoted rules)
-            from backend.schemas.declarative_spec import GenericDeclarativeRuleDefinition
-            from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
-            from backend.detection.state_store import InMemoryCorrelationStateStore, RedisCorrelationStateStore
             from backend.config import settings
+            from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
+            from backend.detection.state_store import (
+                InMemoryCorrelationStateStore,
+                RedisCorrelationStateStore,
+            )
+            from backend.schemas.declarative_spec import (
+                GenericDeclarativeRuleDefinition,
+            )
 
-            state_store = None
-            is_prod = settings.ENVIRONMENT.lower() in ("production", "staging")
-            redis_mandatory = settings.REDIS_REQUIRED or is_prod or (settings.WORKERS > 1)
+            state_store: InMemoryCorrelationStateStore | RedisCorrelationStateStore
+            redis_mandatory = settings.requires_redis
 
-            if getattr(settings, "REDIS_URL", None):
+            if isolated:
+                state_store = InMemoryCorrelationStateStore()
+            elif settings.REDIS_URL:
                 try:
                     candidate_store = RedisCorrelationStateStore(
                         settings.REDIS_URL,
@@ -229,7 +233,7 @@ class ReplayValidationEngine:
         fp = 0
         tn = 0
         fn = 0
-        failure_reasons: List[str] = []
+        failure_reasons: list[str] = []
 
         # Only evaluate scenarios relevant to this detector type
         # For detector-specific rules (even if parameterized declaratively), restrict to that detector

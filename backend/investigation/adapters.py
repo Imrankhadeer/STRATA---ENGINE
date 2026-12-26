@@ -13,24 +13,24 @@ import json
 import logging
 import re
 import time
-from typing import Dict, Any, Optional, List
+
 import httpx
 
-from backend.schemas.investigation import (
-    InvestigationContext,
-    InvestigationFinding,
-    Hypothesis,
-    CandidateDetectorRule,
-    EvidenceCitation,
-)
 from backend.investigation.meta_verifier import (
-    is_genuine_meta_model,
-    sanitize_sensitive_data,
-    bound_investigation_timeline,
     MAX_MODEL_OUTPUT_TOKENS,
     OFFICIAL_META_API_BASE_URL,
+    bound_investigation_timeline,
+    is_genuine_meta_model,
+    sanitize_sensitive_data,
 )
 from backend.ops.bus import ops_bus
+from backend.schemas.investigation import (
+    CandidateDetectorRule,
+    EvidenceCitation,
+    Hypothesis,
+    InvestigationContext,
+    InvestigationFinding,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +56,6 @@ class BaseInvestigator(abc.ABC):
     @abc.abstractmethod
     async def investigate(self, context: InvestigationContext) -> InvestigationFinding:
         """Analyze evidence context and return structured findings."""
-        pass
 
     async def stream_investigate(self, context: InvestigationContext):
         """
@@ -99,9 +98,9 @@ class MockInvestigator(BaseInvestigator):
         if len(context.timeline_events) == 0 or (pipeline_status == "idle" and is_operational):
             verdict = "likely_benign"
             summary = (
-                f"The database and telemetry pipeline are currently idle (0 events recorded). "
-                f"No events are being received because client producer applications or microservices "
-                f"are inactive/offline and not transmitting telemetry to the /v1/events gateway."
+                "The database and telemetry pipeline are currently idle (0 events recorded). "
+                "No events are being received because client producer applications or microservices "
+                "are inactive/offline and not transmitting telemetry to the /v1/events gateway."
             )
             hypotheses = [
                 Hypothesis(
@@ -116,7 +115,7 @@ class MockInvestigator(BaseInvestigator):
                     supporting_evidence=[],
                 )
             ]
-            candidate_rules = []
+            candidate_rules: list[CandidateDetectorRule] = []
             mitigations = [
                 "Verify client microservice process state and restart services if event transmission is expected.",
                 "Verify network connectivity and Bearer token authentication to /v1/events.",
@@ -547,7 +546,7 @@ Respond with a JSON object strictly following this structure:
                     metadata={"latency_seconds": round(latency, 2), "tokens": data.get("usage", {}).get("total_tokens")},
                 )
 
-                hypotheses: List[Hypothesis] = []
+                hypotheses: list[Hypothesis] = []
                 for h in parsed.get("hypotheses", []):
                     cites = [
                         EvidenceCitation(
@@ -568,7 +567,7 @@ Respond with a JSON object strictly following this structure:
                         )
                     )
 
-                candidate_rules: List[CandidateDetectorRule] = []
+                candidate_rules: list[CandidateDetectorRule] = []
                 for r in parsed.get("candidate_rules", []):
                     candidate_rules.append(
                         CandidateDetectorRule(
@@ -647,7 +646,7 @@ Respond with a JSON object strictly following this structure:
             )
 
         except Exception as err:
-            logger.error("Meta/Muse API call failed (%s).", err)
+            logger.exception("Meta/Muse API call failed")
             return InvestigationFinding(
                 finding_id=context.finding_id,
                 tenant_id=context.tenant_id,

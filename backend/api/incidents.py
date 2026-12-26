@@ -12,13 +12,14 @@ Provides endpoints for:
 import datetime
 import logging
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from backend.core.auth import AuthContext, Permission, require_permission
 from backend.db.session import get_db
+from backend.incidents.correlator import IncidentCorrelator
 from backend.models import (
     EventModel,
     IncidentFindingModel,
@@ -37,18 +38,17 @@ from backend.schemas.incidents import (
     IncidentStatus,
     IncidentUpdateRequest,
 )
-from backend.incidents.correlator import IncidentCorrelator
 
 logger = logging.getLogger("cyber_engine.api.incidents")
 
 router = APIRouter(prefix="/api/v1/incidents", tags=["Incidents"])
 
 
-@router.get("", response_model=List[IncidentResponse])
+@router.get("", response_model=list[IncidentResponse])
 async def list_incidents(
-    status_filter: Optional[IncidentStatus] = Query(None, alias="status"),
-    severity: Optional[IncidentSeverity] = None,
-    service: Optional[str] = None,
+    status_filter: IncidentStatus | None = Query(None, alias="status"),
+    severity: IncidentSeverity | None = None,
+    service: str | None = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     auth: AuthContext = Depends(require_permission(Permission.INCIDENTS_READ)),
@@ -117,7 +117,7 @@ async def get_incident_detail(
         .all()
     )
 
-    findings_summary: List[IncidentFindingSummary] = [
+    findings_summary: list[IncidentFindingSummary] = [
         IncidentFindingSummary(
             finding_id=f.finding_id,
             detector_id=f.detector_id,
@@ -131,7 +131,7 @@ async def get_incident_detail(
     ]
 
     # 2. Fetch event timeline across all incident traces
-    timeline: List[Dict[str, Any]] = []
+    timeline: list[dict[str, Any]] = []
     if incident.trace_ids:
         events = (
             db.query(EventModel)
@@ -188,7 +188,7 @@ async def create_incident(
     Manually creates an incident or manually groups findings into a new incident case.
     Requires permission: incidents:write
     """
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     inc_id = f"INC-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
     services = set()
@@ -227,8 +227,8 @@ async def create_incident(
         lead_detector_id="manual.soc.triage",
         primary_entity_type=payload.primary_entity_type,
         primary_entity_id=payload.primary_entity_id,
-        trace_ids=sorted(list(traces)),
-        affected_services=sorted(list(services)),
+        trace_ids=sorted(traces),
+        affected_services=sorted(services),
         mitre_tactics=[],
         mitre_techniques=[],
         finding_count=len(payload.finding_ids),
@@ -289,7 +289,7 @@ async def update_incident(
             detail=f"Incident '{incident_id}' not found",
         )
 
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     if payload.title is not None:
         incident.title = payload.title
     if payload.summary is not None:
@@ -374,8 +374,8 @@ async def contain_incident(
         if key:
             contained_keys.add(key.strip())
 
-    now = datetime.datetime.now(datetime.timezone.utc)
-    actions_triggered: List[Dict[str, Any]] = []
+    now = datetime.datetime.now(datetime.UTC)
+    actions_triggered: list[dict[str, Any]] = []
 
     # 2. Delegate to Phase 1 DefensePlanner & ResponseExecutor
     from backend.defense.planner import compute_action_fingerprint
@@ -444,8 +444,8 @@ async def contain_incident(
                     "target": ip,
                     "status": action_to_exec.status,
                 })
-            except Exception as ex:
-                logger.warning("Containment execution error for IP %s: %s", ip, ex)
+            except Exception:
+                logger.warning("Containment execution error for IP %s", ip, exc_info=True)
 
     # Contain API keys
     if payload.contain_credentials:
@@ -503,8 +503,8 @@ async def contain_incident(
                     "target": key,
                     "status": action_to_exec.status,
                 })
-            except Exception as ex:
-                logger.warning("Containment execution error for key %s: %s", key, ex)
+            except Exception:
+                logger.warning("Containment execution error for key %s", key, exc_info=True)
 
     # Proposed actions require the separate dual-custody approval workflow.
     incident.status = IncidentStatus.INVESTIGATING.value
@@ -514,7 +514,7 @@ async def contain_incident(
     ops_bus.publish(
         component="incidents",
         event_type="incident.containment_requested",
-        level="warning",
+        level="warn",
         message=f"Incident '{incident_id}' has {len(actions_triggered)} containment action(s) awaiting approval",
         tenant_id=auth.tenant_id,
         metadata={
@@ -533,7 +533,7 @@ async def contain_incident(
     )
 
 
-@router.post("/aggregate", response_model=List[IncidentResponse])
+@router.post("/aggregate", response_model=list[IncidentResponse])
 async def aggregate_unassigned_findings(
     auth: AuthContext = Depends(require_permission(Permission.INCIDENTS_WRITE)),
     db: Session = Depends(get_db),

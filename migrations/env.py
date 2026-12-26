@@ -1,9 +1,7 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-
 from alembic import context
+from sqlalchemy import engine_from_config, pool
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -20,9 +18,9 @@ import sys
 # Ensure project root is in sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from backend.db.session import Base
-import backend.models  # load models
+import backend.models  # noqa: F401 - Register models in Base.metadata for autogenerate.
 from backend.config import settings
+from backend.db.session import Base
 
 # add your model's MetaData object here
 # for 'autogenerate' support

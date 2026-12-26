@@ -1,9 +1,7 @@
 import pytest
-from datetime import datetime, timezone
-import uuid
-import httpx
-from cyber_engine import CyberEngine, CyberEngineError, IngestResult
-from tests.conftest import TEST_APP_ID, RAW_TEST_API_KEY
+from cyber_engine import CyberEngine, IngestResult
+
+from tests.conftest import RAW_TEST_API_KEY, TEST_APP_ID
 
 
 def test_sdk_emit_single_event(client, monkeypatch):

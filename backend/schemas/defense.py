@@ -4,12 +4,13 @@ Defines protection modes, action scopes, credential authorities, candidate actio
 planned actions, and deterministic fingerprinting.
 """
 
-from enum import Enum
+import datetime
 import hashlib
 import json
 import uuid
-import datetime
-from typing import Any, Dict, List, Literal, Optional
+from enum import Enum
+from typing import Any
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -70,7 +71,7 @@ class ActionStatus(str, Enum):
     EXECUTION_FAILED = "execution_failed"
 
 
-def canonicalize_parameters(params: Optional[Dict[str, Any]]) -> str:
+def canonicalize_parameters(params: dict[str, Any] | None) -> str:
     """
     Recursively canonicalizes dictionary keys and values into a compact,
     deterministic JSON string without whitespace, sorted by keys.
@@ -107,7 +108,7 @@ def canonicalize_principal_id(identity: str) -> str:
     return lower
 
 
-def is_verified_human_principal(identity: str) -> tuple[bool, Optional[str]]:
+def is_verified_human_principal(identity: str) -> tuple[bool, str | None]:
     """
     Validates whether an identity represents an authenticated human operator.
     Returns (is_human, reason_if_invalid).
@@ -162,7 +163,7 @@ def compute_action_fingerprint(
     action_type: str,
     target_entity_type: str,
     target_entity_id: str,
-    parameters: Optional[Dict[str, Any]] = None,
+    parameters: dict[str, Any] | None = None,
 ) -> str:
     """
     Computes a deterministic, collision-resistant SHA-256 fingerprint for a response action:
@@ -185,13 +186,13 @@ class CandidateResponseAction(BaseModel):
     """
     action_type: ActionType
     scope: ActionScope = ActionScope.TERNLINE_INGEST
-    credential_authority: Optional[CredentialAuthority] = None
+    credential_authority: CredentialAuthority | None = None
     target_entity_type: TargetEntityType
     target_entity_id: str = Field(..., min_length=1, max_length=256)
-    parameters: Dict[str, Any] = Field(default_factory=dict)
-    ttl_seconds: Optional[int] = Field(None, ge=1, le=86400 * 30)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    ttl_seconds: int | None = Field(None, ge=1, le=86400 * 30)
     rationale: str = Field(..., min_length=3, max_length=1024)
-    finding_id: Optional[str] = None
+    finding_id: str | None = None
 
     @field_validator("target_entity_id")
     @classmethod
@@ -203,7 +204,7 @@ class CandidateResponseAction(BaseModel):
 
     @field_validator("credential_authority")
     @classmethod
-    def validate_credential_authority(cls, v: Optional[CredentialAuthority], info) -> Optional[CredentialAuthority]:
+    def validate_credential_authority(cls, v: CredentialAuthority | None, info) -> CredentialAuthority | None:
         action_type = info.data.get("action_type")
         if action_type == ActionType.API_KEY_REVOCATION and not v:
             # Default to ternline_managed if not specified for API key revocation
@@ -218,12 +219,12 @@ class TenantDefensePolicy(BaseModel):
     tenant_id: str
     default_mode: ProtectionMode = ProtectionMode.OBSERVE  # Mandatory default
     is_active: bool = True
-    allowed_autonomous_actions: List[ActionType] = Field(
+    allowed_autonomous_actions: list[ActionType] = Field(
         default_factory=lambda: [ActionType.TEMPORARY_RATE_LIMIT, ActionType.TEMPORARY_IP_BLOCK]
     )
     max_autonomous_ttl_seconds: int = Field(3600, ge=60, le=86400)
     max_autonomous_actions_per_hour: int = Field(10, ge=1, le=100)
-    action_overrides: Dict[str, Any] = Field(default_factory=dict)
+    action_overrides: dict[str, Any] = Field(default_factory=dict)
 
 
 class PlannedResponseAction(BaseModel):
@@ -232,32 +233,32 @@ class PlannedResponseAction(BaseModel):
     """
     action_id: str = Field(default_factory=lambda: f"act-{uuid.uuid4().hex[:12]}")
     tenant_id: str
-    finding_id: Optional[str] = None
+    finding_id: str | None = None
     action_type: ActionType
     scope: ActionScope
-    credential_authority: Optional[CredentialAuthority] = None
+    credential_authority: CredentialAuthority | None = None
     target_entity_type: TargetEntityType
     target_entity_id: str
     status: ActionStatus = ActionStatus.PROPOSED
     protection_mode: ProtectionMode = ProtectionMode.OBSERVE
     deduplication_fingerprint: str
-    parameters: Dict[str, Any] = Field(default_factory=dict)
-    ttl_seconds: Optional[int] = None
-    expires_at: Optional[datetime.datetime] = None
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    ttl_seconds: int | None = None
+    expires_at: datetime.datetime | None = None
     requested_by: str = "system:response_planner"
-    approved_by: Optional[str] = None
-    approval_rationale: Optional[str] = None
-    provider_adapter: Optional[str] = None
-    external_reference_id: Optional[str] = None
-    execution_result: Optional[Dict[str, Any]] = None
-    verification_result: Optional[Dict[str, Any]] = None
-    rollback_result: Optional[Dict[str, Any]] = None
+    approved_by: str | None = None
+    approval_rationale: str | None = None
+    provider_adapter: str | None = None
+    external_reference_id: str | None = None
+    execution_result: dict[str, Any] | None = None
+    verification_result: dict[str, Any] | None = None
+    rollback_result: dict[str, Any] | None = None
     created_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
     )
-    executed_at: Optional[datetime.datetime] = None
-    verified_at: Optional[datetime.datetime] = None
-    rolled_back_at: Optional[datetime.datetime] = None
+    executed_at: datetime.datetime | None = None
+    verified_at: datetime.datetime | None = None
+    rolled_back_at: datetime.datetime | None = None
 
 
 
@@ -273,11 +274,11 @@ class PolicyEvaluationResult(BaseModel):
     applied_mode: ProtectionMode
     requires_dual_custody: bool
     rationale: str
-    action_id: Optional[str] = None
+    action_id: str | None = None
 
 
 class ActionApprovalRequest(BaseModel):
-    approver_identity: Optional[str] = Field(
+    approver_identity: str | None = Field(
         default=None,
         min_length=3,
         max_length=128,
@@ -287,7 +288,7 @@ class ActionApprovalRequest(BaseModel):
 
     @field_validator("approver_identity")
     @classmethod
-    def validate_human_approver(cls, v: Optional[str]) -> Optional[str]:
+    def validate_human_approver(cls, v: str | None) -> str | None:
         if v is None:
             return None
         s = v.strip()
@@ -298,7 +299,7 @@ class ActionApprovalRequest(BaseModel):
 
 
 class ActionRejectRequest(BaseModel):
-    rejector_identity: Optional[str] = Field(
+    rejector_identity: str | None = Field(
         default=None,
         min_length=3,
         max_length=128,
@@ -309,21 +310,21 @@ class ActionRejectRequest(BaseModel):
 
 class ActionRollbackRequest(BaseModel):
     rationale: str = Field(..., min_length=3, max_length=1024, description="Audited operational rationale for rolling back containment.")
-    actor: Optional[str] = Field(default=None, description="Optional actor identity override")
+    actor: str | None = Field(default=None, description="Optional actor identity override")
 
 
 
 class TenantDefensePolicyUpdate(BaseModel):
-    default_mode: Optional[ProtectionMode] = None
-    allowed_autonomous_actions: Optional[List[ActionType]] = None
-    max_autonomous_ttl_seconds: Optional[int] = Field(None, ge=60, le=86400)
-    max_autonomous_actions_per_hour: Optional[int] = Field(None, ge=1, le=100)
-    action_overrides: Optional[Dict[str, Any]] = None
-    reason: Optional[str] = Field(None, max_length=1024, description="Audited rationale for modifying tenant defense policy")
+    default_mode: ProtectionMode | None = None
+    allowed_autonomous_actions: list[ActionType] | None = None
+    max_autonomous_ttl_seconds: int | None = Field(None, ge=60, le=86400)
+    max_autonomous_actions_per_hour: int | None = Field(None, ge=1, le=100)
+    action_overrides: dict[str, Any] | None = None
+    reason: str | None = Field(None, max_length=1024, description="Audited rationale for modifying tenant defense policy")
 
     @field_validator("allowed_autonomous_actions")
     @classmethod
-    def validate_safeguards_not_weakened(cls, v: Optional[List[ActionType]]) -> Optional[List[ActionType]]:
+    def validate_safeguards_not_weakened(cls, v: list[ActionType] | None) -> list[ActionType] | None:
         if v is not None:
             # Mandatory safeguard: Sensitive irreversible actions can NEVER be set to autonomous
             forbidden = {ActionType.API_KEY_REVOCATION, ActionType.ACCOUNT_SESSION_CONTAINMENT}
@@ -336,11 +337,11 @@ class TenantDefensePolicyUpdate(BaseModel):
 
 class DefenseAuditLogEntry(BaseModel):
     log_id: str
-    action_id: Optional[str] = None
+    action_id: str | None = None
     tenant_id: str
-    from_status: Optional[str] = None
+    from_status: str | None = None
     to_status: str
     transition_trigger: str
     actor: str
-    details: Dict[str, Any] = Field(default_factory=dict)
+    details: dict[str, Any] = Field(default_factory=dict)
     timestamp: datetime.datetime

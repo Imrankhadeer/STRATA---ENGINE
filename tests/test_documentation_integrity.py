@@ -1,7 +1,6 @@
-import re
 from pathlib import Path
+
 from bs4 import BeautifulSoup
-import pytest
 
 DOC_PATH = Path("docs.html") if Path("docs.html").exists() else Path("documentation.html")
 

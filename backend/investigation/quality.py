@@ -10,7 +10,6 @@ Performs deterministic verification on AI-produced and mock investigation report
 6. Schema compliance: Confirms strict adherence to the Canonical Investigation Schema.
 """
 
-from typing import List, Dict, Any, Set
 from pydantic import BaseModel, Field
 
 from backend.schemas.investigation import InvestigationContext, InvestigationFinding
@@ -27,9 +26,9 @@ class QualityAuditReport(BaseModel):
     investigation_id: str
     overall_passed: bool
     score_percentage: float
-    hallucinated_event_ids: List[str] = Field(default_factory=list)
-    citation_fidelity_errors: List[str] = Field(default_factory=list)
-    checks: List[QualityCheckResult] = Field(default_factory=list)
+    hallucinated_event_ids: list[str] = Field(default_factory=list)
+    citation_fidelity_errors: list[str] = Field(default_factory=list)
+    checks: list[QualityCheckResult] = Field(default_factory=list)
 
 
 class InvestigationQualityAuditor:
@@ -39,15 +38,15 @@ class InvestigationQualityAuditor:
     """
 
     def audit(self, context: InvestigationContext, report: InvestigationFinding) -> QualityAuditReport:
-        checks: List[QualityCheckResult] = []
-        hallucinated_ids: List[str] = []
-        fidelity_errors: List[str] = []
+        checks: list[QualityCheckResult] = []
+        hallucinated_ids: list[str] = []
+        fidelity_errors: list[str] = []
 
         context_events_map = {e["event_id"]: e for e in context.timeline_events}
-        all_context_ids: Set[str] = set(context_events_map.keys())
+        all_context_ids: set[str] = set(context_events_map.keys())
 
         # Check 1: Citation Grounding (Zero-Hallucination check)
-        cited_event_ids: Set[str] = set()
+        cited_event_ids: set[str] = set()
         for h in report.hypotheses:
             for cite in h.supporting_evidence:
                 cited_event_ids.add(cite.event_id)

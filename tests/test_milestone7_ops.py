@@ -1,17 +1,13 @@
-import asyncio
 import time
-import pytest
-from datetime import datetime, timezone
-from fastapi.testclient import TestClient
+from datetime import UTC, datetime
 
+from backend.models import SecurityFinding
 from backend.ops.bus import (
-    ops_bus,
     OpsEvent,
+    ops_bus,
     sanitize_ops_metadata,
 )
-from backend.models import SecurityFinding, DeclarativeRuleModel, EventModel, Tenant
-from tests.conftest import TEST_TENANT_ID, RAW_TEST_API_KEY
-
+from tests.conftest import TEST_TENANT_ID
 
 # ---------------------------------------------------------------------------
 # 1. OpsEventBus Unit & Isolation Tests
@@ -182,7 +178,7 @@ def test_ops_overview_endpoint(client, auth_headers, db_session):
         description="SQL injection attack detected on payments gateway",
         status="open",
         evidence={"service_id": "payment-gw", "evidence_event_ids": ["evt-1"]},
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     f2 = SecurityFinding(
         finding_id="find-m7-002",
@@ -195,7 +191,7 @@ def test_ops_overview_endpoint(client, auth_headers, db_session):
         description="High frequency token requests",
         status="resolved",
         evidence={"service_id": "auth-svc", "evidence_event_ids": ["evt-2"]},
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     # Seed finding for another tenant to verify tenant boundary
     f_other = SecurityFinding(
@@ -209,7 +205,7 @@ def test_ops_overview_endpoint(client, auth_headers, db_session):
         description="Admin action from unrecognized IP",
         status="open",
         evidence={"service_id": "internal-api", "evidence_event_ids": ["evt-x"]},
-        created_at=datetime.now(timezone.utc),
+        created_at=datetime.now(UTC),
     )
     db_session.add_all([f1, f2, f_other])
     db_session.commit()
@@ -278,7 +274,7 @@ def test_ingest_and_rule_instrumentation_emits_ops_events(client, auth_headers):
         "event_id": "evt-ops-test-1",
         "schema_version": "1.0.0",
         "event_type": "api_request",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "app_id": "payments-api",
         "service_id": "frontend",
         "source_resource": "192.168.1.100",

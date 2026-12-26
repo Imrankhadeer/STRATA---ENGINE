@@ -8,10 +8,8 @@ Verifies:
 """
 
 import pytest
-from cyber_engine import CyberEngine, CyberEngineError
 from cyber_engine.events import Event
 from cyber_engine.security import sanitize_attributes, validate_endpoint_url
-from tests.conftest import TEST_APP_ID, RAW_TEST_API_KEY
 
 
 def test_sensitive_attributes_auto_redacted():

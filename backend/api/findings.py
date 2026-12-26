@@ -7,15 +7,16 @@ Provides:
 - POST /api/v1/findings/{finding_id}/feedback — Human analyst feedback (resolve, mark false positive)
 """
 
-from typing import List, Optional, Dict, Any, Literal
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field
 import datetime
+from typing import Any, Literal
 
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from backend.core.auth import AuthContext, get_current_auth
 from backend.db.session import get_db
-from backend.core.auth import get_current_auth, AuthContext
-from backend.models import SecurityFinding, InvestigationReport
+from backend.models import InvestigationReport, SecurityFinding
 
 router = APIRouter(prefix="/api/v1/findings", tags=["Security Findings"])
 
@@ -29,11 +30,11 @@ class SecurityFindingSchema(BaseModel):
     severity: str
     confidence: str
     description: str
-    event_id: Optional[str] = None
-    evidence: Dict[str, Any] = Field(default_factory=dict)
+    event_id: str | None = None
+    evidence: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime.datetime
     status: str
-    investigation_ids: List[str] = Field(default_factory=list)
+    investigation_ids: list[str] = Field(default_factory=list)
 
 
 class FindingFeedbackRequest(BaseModel):
@@ -41,10 +42,10 @@ class FindingFeedbackRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=1000)
 
 
-@router.get("", response_model=List[SecurityFindingSchema])
+@router.get("", response_model=list[SecurityFindingSchema])
 async def list_findings(
-    status_filter: Optional[str] = Query(None, alias="status", description="Filter by status (open, resolved, false_positive)"),
-    severity_filter: Optional[str] = Query(None, alias="severity", description="Filter by severity (critical, high, medium, low)"),
+    status_filter: str | None = Query(None, alias="status", description="Filter by status (open, resolved, false_positive)"),
+    severity_filter: str | None = Query(None, alias="severity", description="Filter by severity (critical, high, medium, low)"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
@@ -109,13 +110,6 @@ async def get_finding(
             InvestigationReport.tenant_id == auth.tenant_id
         ).first()
         if inv:
-            if payload.status == "false_positive":
-                inv.verdict = "likely_benign"
-            elif payload.status == "resolved":
-                inv.verdict = "resolved"
-            else:
-                inv.verdict = "confirmed_threat"
-            db.commit()
             return SecurityFindingSchema(
                 finding_id=finding_id,
                 tenant_id=auth.tenant_id,
@@ -125,9 +119,9 @@ async def get_finding(
                 severity="medium",
                 confidence="high",
                 description=inv.summary,
-                evidence={"feedback_history": [{"status": payload.status, "reason": payload.reason}]},
+                evidence={},
                 created_at=inv.created_at,
-                status=payload.status,
+                status="resolved" if inv.verdict in {"resolved", "likely_benign"} else "open",
                 investigation_ids=[inv.investigation_id],
             )
         raise HTTPException(
@@ -213,7 +207,7 @@ async def submit_finding_feedback(
         "status": payload.status,
         "reason": payload.reason,
         "recorded_by": auth.tenant_id,
-        "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "recorded_at": datetime.datetime.now(datetime.UTC).isoformat(),
     })
     evidence["feedback_history"] = feedback_history
     finding.evidence = evidence

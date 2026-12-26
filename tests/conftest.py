@@ -1,10 +1,12 @@
-import pytest
+import logging
 import os
 import sys
 from urllib.parse import urlparse
+
+import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy import text
+from sqlalchemy.orm import Session, sessionmaker
 
 # Ensure project root and sdk are in python path
 root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,6 +15,8 @@ sys.path.insert(0, root_dir)
 sys.path.insert(0, sdk_dir)
 
 from backend.config import settings
+
+settings.ALLOW_SIMULATION_API = True
 
 # Configure test database URL pointing exclusively to PostgreSQL
 TEST_DB_URL = os.environ.get("TEST_DATABASE_URL")
@@ -28,13 +32,14 @@ settings.DATABASE_URL = TEST_DB_URL
 
 
 def _ensure_test_database_exists(db_url: str):
+    import psycopg2
+    from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
+
     parsed = urlparse(db_url.replace("+psycopg2", ""))
     dbname = parsed.path.lstrip("/")
     if not dbname:
         return
     try:
-        import psycopg2
-        from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
         conn = psycopg2.connect(
             dbname="postgres",
             user=parsed.username or "postgres",
@@ -49,20 +54,21 @@ def _ensure_test_database_exists(db_url: str):
             cur.execute(f'CREATE DATABASE "{dbname}"')
         cur.close()
         conn.close()
-    except Exception:
-        pass
+    except psycopg2.Error:
+        logging.getLogger(__name__).warning("Could not ensure the PostgreSQL test database exists")
 
 
 _ensure_test_database_exists(TEST_DB_URL)
 
 import backend.db.session as session_module
+
 session_module.engine = session_module.get_engine(TEST_DB_URL)
 session_module.SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=session_module.engine)
 
+from backend.core.auth import hash_api_key
 from backend.db.session import Base, get_db
 from backend.main import app
-from backend.models import Tenant, ApiKey, EventModel, SecurityFinding, InvestigationReport, DeclarativeRuleModel
-from backend.core.auth import hash_api_key
+from backend.models import ApiKey, Tenant
 
 TEST_TENANT_ID = "tenant-alpha"
 TEST_APP_ID = "payments-api"
@@ -164,7 +170,7 @@ def auth_headers():
 
 @pytest.fixture(autouse=True)
 def reset_detectors():
-    from backend.api.ingest import fast_detectors, _rate_limit_state
+    from backend.api.ingest import _rate_limit_state, fast_detectors
     from backend.detection.registry import runtime_rule_registry
     runtime_rule_registry.invalidate()
     _rate_limit_state.clear()

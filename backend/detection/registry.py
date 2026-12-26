@@ -10,21 +10,21 @@ Responsibilities:
 6. Preserves existing native detectors and coordinates coverage to avoid duplicate findings.
 """
 
-import time
 import logging
 import threading
-from typing import Dict, List, Optional, Tuple, Set
+import time
+
 from sqlalchemy.orm import Session
 
+from backend.detection.baseline import BaseDetector, Finding
+from backend.detection.replay import ReplayValidationEngine
 from backend.models import DeclarativeRuleModel
 from backend.schemas.events import CanonicalEvent
 from backend.schemas.rules import (
+    ApprovalRecord,
     DeclarativeRule,
     ReplayValidationMetrics,
-    ApprovalRecord,
 )
-from backend.detection.baseline import BaseDetector, Finding
-from backend.detection.replay import ReplayValidationEngine
 
 logger = logging.getLogger("cyber_engine.registry")
 
@@ -37,13 +37,13 @@ class RuntimeRuleRegistry:
     def __init__(self, ttl_seconds: float = 10.0):
         self.ttl_seconds = ttl_seconds
         # tenant_id -> list of (DeclarativeRule, BaseDetector)
-        self._cache: Dict[str, List[Tuple[DeclarativeRule, BaseDetector]]] = {}
+        self._cache: dict[str, list[tuple[DeclarativeRule, BaseDetector]]] = {}
         # tenant_id -> last refresh timestamp
-        self._last_refresh: Dict[str, float] = {}
+        self._last_refresh: dict[str, float] = {}
         self._engine = ReplayValidationEngine()
         self._lock = threading.RLock()
 
-    def invalidate(self, tenant_id: Optional[str] = None) -> None:
+    def invalidate(self, tenant_id: str | None = None) -> None:
         """
         Forces immediate cache eviction for a tenant or globally.
         Called immediately on rule activation, disablement, or rollback to guarantee
@@ -61,7 +61,7 @@ class RuntimeRuleRegistry:
 
     def get_active_detectors(
         self, tenant_id: str, db: Session
-    ) -> List[Tuple[DeclarativeRule, BaseDetector]]:
+    ) -> list[tuple[DeclarativeRule, BaseDetector]]:
         """
         Retrieves instantiated active detectors for a specific tenant.
         Enforces tenant boundary isolation and loads only rules where status == 'active'.
@@ -84,7 +84,7 @@ class RuntimeRuleRegistry:
                 .all()
             )
 
-            detectors: List[Tuple[DeclarativeRule, BaseDetector]] = []
+            detectors: list[tuple[DeclarativeRule, BaseDetector]] = []
             for r in db_rules:
                 try:
                     rule_schema = DeclarativeRule(
@@ -109,13 +109,12 @@ class RuntimeRuleRegistry:
                     detector_inst.detector_id = r.rule_id
                     detector_inst.detector_version = str(r.version)
                     detectors.append((rule_schema, detector_inst))
-                except Exception as err:
-                    logger.error(
-                        "Failed to instantiate active rule '%s' (v%s) for tenant '%s': %s",
+                except Exception:
+                    logger.exception(
+                        "Failed to instantiate active rule '%s' (v%s) for tenant '%s'",
                         r.rule_id,
                         r.version,
                         tenant_id,
-                        err,
                     )
 
             self._cache[tenant_id] = detectors
@@ -129,7 +128,7 @@ class RuntimeRuleRegistry:
 
     def evaluate_active_rules(
         self, event: CanonicalEvent, db: Session
-    ) -> Tuple[List[Finding], Set[str], str, Optional[str]]:
+    ) -> tuple[list[Finding], set[str], str, str | None]:
         """
         Evaluates incoming canonical event against active declarative rules for the event's tenant.
         Returns:
@@ -142,8 +141,8 @@ class RuntimeRuleRegistry:
             return [], set(), "ok", None
 
         active_items = self.get_active_detectors(event.tenant_id, db)
-        findings: List[Finding] = []
-        covered_families: Set[str] = set()
+        findings: list[Finding] = []
+        covered_families: set[str] = set()
         correlation_status = "ok"
         correlation_error = None
 
@@ -167,7 +166,7 @@ class RuntimeRuleRegistry:
 
                     findings.append(finding)
             except Exception as e:
-                logger.error("Error evaluating rule '%s': %s", rule_schema.rule_id, e)
+                logger.exception("Error evaluating rule '%s'", rule_schema.rule_id)
                 correlation_status = "degraded"
                 correlation_error = f"Evaluation error in rule '{rule_schema.rule_id}': {e}"
                 # Invariant: Do NOT cover this family if evaluation failed, ensuring

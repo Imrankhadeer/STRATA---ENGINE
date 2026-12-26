@@ -10,27 +10,27 @@ Covers:
 6. REST API: Triggering, retrieval, listing, and strict tenant boundary isolation.
 """
 
-import pytest
-import json
 import datetime
-from unittest.mock import patch, MagicMock, AsyncMock
-import httpx
+import json
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from tests.conftest import TEST_APP_ID, RAW_TEST_API_KEY, TEST_TENANT_ID
+import httpx
+import pytest
 from cyber_engine import CyberEngine
-from scenarios.run_scenario import run_synthetic_scenario
-from backend.models import SecurityFinding, InvestigationReport, Tenant, ApiKey
+
 from backend.core.auth import hash_api_key
-from backend.investigation.collector import EvidenceCollector
 from backend.investigation.adapters import (
-    MockInvestigator,
     MetaModelInvestigator,
-    OpenAICompatibleInvestigator,
+    MockInvestigator,
     MuseInvestigator,
+    OpenAICompatibleInvestigator,
     _clean_json_content,
 )
+from backend.investigation.collector import EvidenceCollector
 from backend.investigation.factory import get_investigator
-from backend.schemas.investigation import InvestigationContext
+from backend.models import ApiKey, InvestigationReport, SecurityFinding, Tenant
+from scenarios.run_scenario import run_synthetic_scenario
+from tests.conftest import RAW_TEST_API_KEY, TEST_APP_ID, TEST_TENANT_ID
 
 
 @pytest.fixture
@@ -222,7 +222,8 @@ def test_investigator_factory():
     assert muse_inv.provider_name == "muse"
 
 
-def test_investigation_api_endpoints_and_persistence(populated_scenario, client, auth_headers, db_session):
+def test_investigation_api_endpoints_and_persistence(populated_scenario, client, auth_headers, db_session, monkeypatch):
+    monkeypatch.setattr('backend.config.settings.INVESTIGATOR_PROVIDER', 'mock')
     finding = populated_scenario
 
     # 1. Trigger investigation via POST
@@ -327,9 +328,10 @@ def test_query_out_of_scope_rejection(client, db_session):
     assert finding.severity == "info"
 
 
-def test_query_operational_status_on_idle_database(client, db_session):
+def test_query_operational_status_on_idle_database(client, db_session, monkeypatch):
     """Verifies that operational queries on an idle database return likely_benign with truthful explanation."""
     auth_headers = {"Authorization": f"Bearer {RAW_TEST_API_KEY}"}
+    monkeypatch.setattr('backend.config.settings.INVESTIGATOR_PROVIDER', 'mock')
 
     res = client.post(
         "/api/v1/investigations/query",
@@ -424,7 +426,7 @@ def test_stream_investigate_finding(client, db_session):
         description="Stream test finding",
         evidence={"trace_id": "trc_stream_01"},
         status="open",
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db_session.add(finding)
     db_session.commit()

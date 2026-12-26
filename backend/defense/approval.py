@@ -13,13 +13,14 @@ import datetime
 import logging
 import threading
 import uuid
-from typing import Optional
+
 from sqlalchemy.orm import Session
 
 from backend.models import (
     DefenseActionModel,
     DefenseAuditLogModel,
 )
+from backend.ops.bus import ops_bus
 from backend.schemas.defense import (
     ActionScope,
     ActionStatus,
@@ -31,14 +32,12 @@ from backend.schemas.defense import (
     canonicalize_principal_id,
     is_verified_human_principal,
 )
-from backend.ops.bus import ops_bus
 
 logger = logging.getLogger("cyber_engine.defense.approval")
 
 
 class DefenseApprovalError(Exception):
     """Base exception for active defense approval failures."""
-    pass
 
 
 class ActionNotFoundError(DefenseApprovalError):
@@ -47,7 +46,6 @@ class ActionNotFoundError(DefenseApprovalError):
 
 class ActionExpiredError(DefenseApprovalError):
     """Raised when attempting to approve an expired defense action."""
-    pass
 
 
 class ForbiddenTenantApprovalError(DefenseApprovalError):
@@ -114,12 +112,12 @@ class ApprovalManager:
                 )
 
             # 2a. Enforce expiration check (reject expired actions and transition to EXPIRED atomically)
-            now = datetime.datetime.now(datetime.timezone.utc)
+            now = datetime.datetime.now(datetime.UTC)
             approver_clean = (approver_identity or "").strip()
             if action.expires_at is not None:
                 exp = action.expires_at
                 if exp.tzinfo is None:
-                    exp = exp.replace(tzinfo=datetime.timezone.utc)
+                    exp = exp.replace(tzinfo=datetime.UTC)
                 if now > exp:
                     old_status = action.status
                     action.status = ActionStatus.EXPIRED.value
@@ -251,7 +249,7 @@ class ApprovalManager:
                     f"Action '{action_id}' cannot be rejected: current status is '{action.status}'"
                 )
 
-            now = datetime.datetime.now(datetime.timezone.utc)
+            now = datetime.datetime.now(datetime.UTC)
             old_status = action.status
             action.status = ActionStatus.REJECTED.value
             action.approved_by = rejector_identity

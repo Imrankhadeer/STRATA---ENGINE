@@ -2,10 +2,11 @@
 Pydantic schemas for Deep-Investigation findings, hypotheses, and proposals.
 """
 
-from typing import List, Optional, Literal, Dict, Any
-from pydantic import BaseModel, Field
 import datetime
 import uuid
+from typing import Any
+
+from pydantic import BaseModel, Field
 
 
 class EvidenceCitation(BaseModel):
@@ -21,7 +22,7 @@ class Hypothesis(BaseModel):
     description: str = ""
     likelihood: str = "medium"
     nature: str = "malicious"
-    supporting_evidence: List[EvidenceCitation] = Field(default_factory=list)
+    supporting_evidence: list[EvidenceCitation] = Field(default_factory=list)
 
 
 class CandidateDetectorRule(BaseModel):
@@ -29,7 +30,7 @@ class CandidateDetectorRule(BaseModel):
     title: str = "Candidate Rule"
     description: str = ""
     logic_type: str = "threshold"
-    proposed_thresholds: Dict[str, Any] = Field(default_factory=dict)
+    proposed_thresholds: dict[str, Any] = Field(default_factory=dict)
     rationale: str = "Proposed candidate rule"
     # Safety invariant: Candidate detectors are strictly proposals until validated
     status: str = "proposed"
@@ -38,13 +39,13 @@ class CandidateDetectorRule(BaseModel):
 class InvestigationContext(BaseModel):
     finding_id: str
     tenant_id: str
-    trace_id: Optional[str] = None
+    trace_id: str | None = None
     finding_title: str
     finding_severity: str
-    finding_evidence: Dict[str, Any]
-    timeline_events: List[Dict[str, Any]]
-    actors: List[str]
-    services: List[str]
+    finding_evidence: dict[str, Any]
+    timeline_events: list[dict[str, Any]]
+    actors: list[str]
+    services: list[str]
 
 
 class InvestigationFinding(BaseModel):
@@ -53,13 +54,13 @@ class InvestigationFinding(BaseModel):
     tenant_id: str
     verdict: str = "inconclusive"
     summary: str
-    hypotheses: List[Hypothesis] = Field(default_factory=list)
-    candidate_rules: List[CandidateDetectorRule] = Field(default_factory=list)
-    recommended_mitigations: List[str] = Field(default_factory=list)
+    hypotheses: list[Hypothesis] = Field(default_factory=list)
+    candidate_rules: list[CandidateDetectorRule] = Field(default_factory=list)
+    recommended_mitigations: list[str] = Field(default_factory=list)
     investigator_provider: str
     investigator_model: str
     completed_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
     )
 
 
@@ -73,5 +74,5 @@ class FollowUpEntry(BaseModel):
     query: str
     response: str
     created_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
     )

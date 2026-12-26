@@ -8,38 +8,37 @@ Provides:
 - GET /api/v1/ops/events/recent — Returns recent buffered operational events
 """
 
-import asyncio
 import datetime
 import json
 import logging
 import time
-from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Security, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
-from pydantic import BaseModel, Field
 
 from backend.config import settings
 from backend.core.auth import (
-    get_current_auth,
     AuthContext,
     Permission,
+    get_current_auth,
     hash_api_key,
     require_permission,
 )
 from backend.db.session import get_db
 from backend.models import (
     ApiKey,
-    EventModel,
-    SecurityFinding,
-    InvestigationReport,
     DeclarativeRuleModel,
+    EventModel,
+    InvestigationReport,
+    SecurityFinding,
     Tenant,
     UserModel,
 )
-from backend.ops.bus import ops_bus, OpsEvent
+from backend.ops.bus import OpsEvent, ops_bus
 
 logger = logging.getLogger(__name__)
 
@@ -52,23 +51,23 @@ security_bearer = HTTPBearer(auto_error=False)
 class FindingsPosture(BaseModel):
     total_findings: int
     open_findings: int
-    by_severity: Dict[str, int]
-    by_status: Dict[str, int]
+    by_severity: dict[str, int]
+    by_status: dict[str, int]
 
 
 class InvestigationPosture(BaseModel):
     total_investigations: int
-    by_verdict: Dict[str, int]
+    by_verdict: dict[str, int]
     provider: str
     model: str
     provider_status: str
     status: str = "operational"
-    average_duration_ms: Optional[float] = None
+    average_duration_ms: float | None = None
 
 
 class RulesPosture(BaseModel):
     total_rules: int
-    by_status: Dict[str, int]
+    by_status: dict[str, int]
     active_count: int
     pending_validation_count: int
     pending_approval_count: int
@@ -76,15 +75,15 @@ class RulesPosture(BaseModel):
 
 class PipelineHealth(BaseModel):
     database_status: str
-    database_latency_ms: Optional[float]
-    database_version: Optional[str]
+    database_latency_ms: float | None
+    database_version: str | None
     total_events_ingested: int
     recent_events_1h: int
     fast_track_engine_status: str
     fast_track_detection_latency: str
     live_subscribers_connected: int
     redis_status: str = "operational"
-    redis_latency_ms: Optional[float] = None
+    redis_latency_ms: float | None = None
 
 
 class RecentFindingSummary(BaseModel):
@@ -94,7 +93,7 @@ class RecentFindingSummary(BaseModel):
     status: str
     detector_id: str
     created_at: str
-    services: List[str]
+    services: list[str]
 
 
 class OverviewResponse(BaseModel):
@@ -104,8 +103,8 @@ class OverviewResponse(BaseModel):
     investigations: InvestigationPosture
     rules: RulesPosture
     pipeline_health: PipelineHealth
-    recent_findings: List[RecentFindingSummary]
-    uninstrumented_metrics: Dict[str, Optional[str]] = Field(
+    recent_findings: list[RecentFindingSummary]
+    uninstrumented_metrics: dict[str, str | None] = Field(
         default_factory=lambda: {
             "network_packet_drops": "Not instrumented (requires eBPF/host agent)",
             "kafka_queue_lag": "Not applicable (process-local architecture)",
@@ -123,8 +122,8 @@ class StreamTicketResponse(BaseModel):
 
 async def get_stream_auth(
     request: Request,
-    ticket: Optional[str] = Query(default=None, description="Short-lived single-use stream ticket"),
-    credentials: Optional[HTTPAuthorizationCredentials] = Security(security_bearer),
+    ticket: str | None = Query(default=None, description="Short-lived single-use stream ticket"),
+    credentials: HTTPAuthorizationCredentials | None = Security(security_bearer),
     db: Session = Depends(get_db),
 ) -> AuthContext:
     """
@@ -164,8 +163,8 @@ async def get_stream_auth(
             ).first()
             expires_at = api_key.expires_at if api_key else None
             if expires_at and expires_at.tzinfo is None:
-                expires_at = expires_at.replace(tzinfo=datetime.timezone.utc)
-            if not api_key or (expires_at and expires_at < datetime.datetime.now(datetime.timezone.utc)):
+                expires_at = expires_at.replace(tzinfo=datetime.UTC)
+            if not api_key or (expires_at and expires_at < datetime.datetime.now(datetime.UTC)):
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Ticket API key is inactive.")
         return AuthContext(
             tenant_id=consumed.tenant_id,
@@ -209,7 +208,7 @@ async def get_operations_overview(
     Returns live security posture, pipeline health, and aggregate operations data
     computed strictly for the authenticated tenant using efficient PostgreSQL queries.
     """
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     t_1h_ago = now - datetime.timedelta(hours=1)
 
     # 0. Redis Health Check & Latency
@@ -226,6 +225,7 @@ async def get_operations_overview(
             else:
                 redis_status = "degraded"
         except Exception:
+            logger.debug("Overview Redis probe failed", exc_info=True)
             redis_status = "in-memory (fallback)" if settings.ENVIRONMENT == "development" else "unreachable"
     else:
         redis_status = "in-memory"
@@ -240,8 +240,8 @@ async def get_operations_overview(
         if raw_ver:
             db_version = str(raw_ver).split(",")[0]
         db_latency_ms = round((time.time() - t_db_start) * 1000, 2)
-    except Exception as e:
-        logger.error("Overview DB query failed: %s", e)
+    except Exception:
+        logger.exception("Overview DB query failed")
         db_status = "degraded"
 
     # 2. Findings Aggregations (tenant-scoped)
@@ -401,8 +401,7 @@ async def get_operations_overview(
             fast_track_engine_status=(
                 "degraded"
                 if db_status != "connected"
-                or ((settings.REDIS_REQUIRED or settings.WORKERS > 1 or settings.ENVIRONMENT.lower() in ("production", "staging"))
-                    and redis_status != "connected")
+                or (settings.requires_redis and redis_status != "connected")
                 else "operational"
             ),
             fast_track_detection_latency="< 10ms (deterministic)",
@@ -434,7 +433,7 @@ async def create_stream_ticket(auth: AuthContext = Depends(get_current_auth)):
     )
 
 
-@router.get("/events/recent", response_model=List[OpsEvent])
+@router.get("/events/recent", response_model=list[OpsEvent])
 async def get_recent_events(
     limit: int = Query(default=50, ge=1, le=200),
     auth: AuthContext = Depends(get_current_auth),
@@ -471,7 +470,7 @@ async def get_recent_events(
                 ))
                 existing_ids.add(d.log_id)
     except Exception:
-        pass
+        logger.warning("Could not load defense audit history", exc_info=True)
 
     # 2. From InvestigationReport
     try:
@@ -494,7 +493,7 @@ async def get_recent_events(
                 ))
                 existing_ids.add(eid)
     except Exception:
-        pass
+        logger.warning("Could not load investigation audit history", exc_info=True)
 
     # 3. From DeclarativeRuleModel
     try:
@@ -507,7 +506,7 @@ async def get_recent_events(
             if eid not in existing_ids:
                 audit_events.append(OpsEvent(
                     event_id=eid,
-                    timestamp=datetime.datetime.now(datetime.timezone.utc),
+                    timestamp=datetime.datetime.now(datetime.UTC),
                     component="rules",
                     event_type="rule.registered",
                     level="info",
@@ -517,7 +516,7 @@ async def get_recent_events(
                 ))
                 existing_ids.add(eid)
     except Exception:
-        pass
+        logger.warning("Could not load rule audit history", exc_info=True)
 
     audit_events.sort(key=lambda x: x.timestamp, reverse=True)
     return audit_events[:limit]
@@ -526,7 +525,7 @@ async def get_recent_events(
 @router.get("/events/stream")
 async def stream_operations_events(
     request: Request,
-    max_events: Optional[int] = Query(default=None, description="Optional limit of events before cleanly closing stream"),
+    max_events: int | None = Query(default=None, description="Optional limit of events before cleanly closing stream"),
     auth: AuthContext = Depends(get_stream_auth),
 ):
     """
@@ -577,7 +576,8 @@ def get_ops_metrics(
     db: Session = Depends(get_db),
 ):
     """Standard Prometheus metrics export endpoint for operations."""
-    from backend.ops.metrics import metrics_registry
     from fastapi.responses import Response
+
+    from backend.ops.metrics import metrics_registry
     content = metrics_registry.export_prometheus(db, tenant_id=auth.tenant_id)
     return Response(content=content, media_type="text/plain; version=0.0.4; charset=utf-8")

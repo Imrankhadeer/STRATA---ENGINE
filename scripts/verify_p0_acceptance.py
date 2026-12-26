@@ -4,14 +4,14 @@ Executes all 13 required acceptance workflow steps against the live running back
 (http://127.0.0.1:8000) and actual PostgreSQL database.
 """
 
-import sys
-import os
-import json
-import time
-import uuid
 import datetime
-import urllib.request
+import json
+import os
+import sys
+import time
 import urllib.error
+import urllib.request
+import uuid
 
 # Add project root to sys.path
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,8 +19,9 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from sqlalchemy import text
-from backend.db.session import engine
+
 from backend.config import settings
+from backend.db.session import engine
 
 SERVER_URL = "http://127.0.0.1:8000"
 
@@ -41,7 +42,7 @@ def record_step(step_num: int, name: str, passed: bool, details: str):
         sys.exit(1)
 
 
-def api_request(method: str, path: str, data: dict = None, headers: dict = None) -> tuple[int, dict]:
+def api_request(method: str, path: str, data: dict | None = None, headers: dict | None = None) -> tuple[int, dict]:
     url = f"{SERVER_URL}{path}"
     req_headers = {"Content-Type": "application/json"}
     if headers:
@@ -58,7 +59,7 @@ def api_request(method: str, path: str, data: dict = None, headers: dict = None)
         content = e.read().decode("utf-8")
         try:
             parsed = json.loads(content)
-        except Exception:
+        except Exception:  # noqa: BLE001 - Preserve the raw body if parsing fails.
             parsed = {"raw": content}
         return e.code, parsed
 
@@ -73,7 +74,7 @@ def main():
         with engine.connect() as conn:
             conn.execute(text("UPDATE declarative_rules SET status = 'disabled' WHERE status = 'active'"))
             conn.commit()
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - The baseline reset is best-effort.
         print(f"Warning: could not reset prior rules: {e}")
 
     # -------------------------------------------------------------------------
@@ -87,7 +88,7 @@ def main():
         with engine.connect() as conn:
             db_version = conn.execute(text("SELECT version()")).scalar()
             db_conn_ok = True
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - Report failed connectivity through the acceptance check.
         db_conn_ok = False
         db_version = str(e)
 
@@ -104,13 +105,13 @@ def main():
         f"Server 200 OK, DB Connected ({db_version.split(',')[0]})",
     )
 
-    # Obtain Demo / Authenticated Session
-    status_code, session = api_request("GET", "/api/v1/demo/session")
-    auth_key = session.get("api_key")
-    tenant_id = session.get("tenant_id")
-    app_id = session.get("app_id")
+    # Use an explicitly provisioned local credential.
+    import os
+    auth_key = os.environ["ACCEPTANCE_API_KEY"]
+    tenant_id = os.environ["ACCEPTANCE_TENANT_ID"]
+    app_id = os.environ["ACCEPTANCE_APP_ID"]
     auth_headers = {"Authorization": f"Bearer {auth_key}"}
-    print(f"Session Bootstrapped: tenant={tenant_id}, app={app_id}, key_prefix={auth_key[:8]}...")
+    print(f"Using local workspace: tenant={tenant_id}, app={app_id}")
 
     # -------------------------------------------------------------------------
     # STEP 2: Predefined Synthetic Attack Simulation
@@ -196,7 +197,6 @@ def main():
     # -------------------------------------------------------------------------
     print("\n--- STEP 5: Investigation Scope & Evidence Grounding Verification ---")
     hypotheses = inv_res.get("hypotheses", [])
-    candidate_rules = inv_res.get("candidate_rules", [])
     has_citations = any(len(h.get("supporting_evidence", [])) > 0 for h in hypotheses)
     step5_ok = (
         inv_res.get("tenant_id") == tenant_id
@@ -366,7 +366,7 @@ def main():
     # -------------------------------------------------------------------------
     print("\n--- STEP 11: Live Attack Ingestion & Active Rule Execution ---")
     attack_trace_active = f"trace-p0-active-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     attack_events = [
         {
             "event_id": f"ev-p0-api-{uuid.uuid4().hex[:8]}",
@@ -449,7 +449,7 @@ def main():
 
     # Replay attack through live ingestion again
     attack_trace_disabled = f"trace-p0-disabled-{uuid.uuid4().hex[:8]}"
-    now_dis = datetime.datetime.now(datetime.timezone.utc)
+    now_dis = datetime.datetime.now(datetime.UTC)
     attack_events_dis = [
         {
             "event_id": f"ev-p0-dis-api-{uuid.uuid4().hex[:8]}",

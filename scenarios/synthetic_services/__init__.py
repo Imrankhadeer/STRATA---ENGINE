@@ -1,5 +1,5 @@
 from .api_service import ApiServiceSimulator
-from .worker_service import WorkerServiceSimulator
 from .database_service import DatabaseServiceSimulator
+from .worker_service import WorkerServiceSimulator
 
-__all__ = ["ApiServiceSimulator", "WorkerServiceSimulator", "DatabaseServiceSimulator"]
+__all__ = ["ApiServiceSimulator", "DatabaseServiceSimulator", "WorkerServiceSimulator"]

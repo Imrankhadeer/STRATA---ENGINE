@@ -110,23 +110,25 @@ docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 
 # 5. Wait for database migrations and Uvicorn server to bind
 echo "==> Waiting for backend service initialization..."
-for i in $(seq 1 10); do
-  if curl -s -f http://localhost:8000/health >/dev/null 2>&1; then
+deadline=$((SECONDS + 60))
+healthy=false
+while (( SECONDS < deadline )); do
+  if curl --silent --fail --max-time 2 http://localhost:8000/health >/dev/null; then
     echo "✔ Backend is live and healthy!"
+    healthy=true
     break
   fi
   sleep 1
 done
 
-# 6. Output status and health
-echo "==> Production services status:"
-docker compose -f docker-compose.prod.yml --env-file .env.production ps
-
-# Inspect recent backend logs if health is not responding
-if ! curl -s -f http://localhost:8000/health >/dev/null 2>&1; then
-  echo "[!] Backend health check not responding yet. Recent container logs:"
-  docker logs --tail 20 ternline_prod_backend
+# 6. Report readiness and collect diagnostics even if one diagnostic fails.
+if [[ "$healthy" != true ]]; then
+  echo "[ERROR] Backend readiness timed out. Container status and recent logs:" >&2
+  docker compose -f docker-compose.prod.yml --env-file .env.production ps -a >&2 || true
+  docker compose -f docker-compose.prod.yml --env-file .env.production logs --tail 30 backend db redis >&2 || true
+  exit 1
 fi
+docker compose -f docker-compose.prod.yml --env-file .env.production ps
 
 PUBLIC_IP=$(curl -s --connect-timeout 2 http://169.254.169.254/latest/meta-data/public-ipv4 2>/dev/null || echo "YOUR-EC2-PUBLIC-IP")
 

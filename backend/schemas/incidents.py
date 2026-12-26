@@ -4,7 +4,8 @@ Pydantic Schemas for Phase 2: Incident Management & Aggregation.
 
 import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -30,44 +31,44 @@ class IncidentFindingSummary(BaseModel):
     severity: str
     confidence: str
     created_at: datetime.datetime
-    evidence: Dict[str, Any] = Field(default_factory=dict)
+    evidence: dict[str, Any] = Field(default_factory=dict)
 
 
 class IncidentCreateRequest(BaseModel):
     title: str = Field(..., min_length=3, max_length=255)
-    summary: Optional[str] = None
+    summary: str | None = None
     severity: IncidentSeverity = IncidentSeverity.MEDIUM
-    finding_ids: List[str] = Field(default_factory=list)
-    primary_entity_type: Optional[str] = None
-    primary_entity_id: Optional[str] = None
-    assigned_to: Optional[str] = None
+    finding_ids: list[str] = Field(default_factory=list)
+    primary_entity_type: str | None = None
+    primary_entity_id: str | None = None
+    assigned_to: str | None = None
 
 
 class IncidentUpdateRequest(BaseModel):
-    title: Optional[str] = Field(None, min_length=3, max_length=255)
-    summary: Optional[str] = None
-    severity: Optional[IncidentSeverity] = None
-    status: Optional[IncidentStatus] = None
-    assigned_to: Optional[str] = None
+    title: str | None = Field(None, min_length=3, max_length=255)
+    summary: str | None = None
+    severity: IncidentSeverity | None = None
+    status: IncidentStatus | None = None
+    assigned_to: str | None = None
 
 
 class IncidentResponse(BaseModel):
     incident_id: str
     tenant_id: str
     title: str
-    summary: Optional[str] = None
+    summary: str | None = None
     severity: IncidentSeverity
     status: IncidentStatus
-    lead_detector_id: Optional[str] = None
-    primary_entity_type: Optional[str] = None
-    primary_entity_id: Optional[str] = None
-    trace_ids: List[str] = Field(default_factory=list)
-    affected_services: List[str] = Field(default_factory=list)
-    mitre_tactics: List[str] = Field(default_factory=list)
-    mitre_techniques: List[str] = Field(default_factory=list)
+    lead_detector_id: str | None = None
+    primary_entity_type: str | None = None
+    primary_entity_id: str | None = None
+    trace_ids: list[str] = Field(default_factory=list)
+    affected_services: list[str] = Field(default_factory=list)
+    mitre_tactics: list[str] = Field(default_factory=list)
+    mitre_techniques: list[str] = Field(default_factory=list)
     finding_count: int = 1
-    assigned_to: Optional[str] = None
-    resolved_at: Optional[datetime.datetime] = None
+    assigned_to: str | None = None
+    resolved_at: datetime.datetime | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
 
@@ -75,8 +76,8 @@ class IncidentResponse(BaseModel):
 
 
 class IncidentDetailResponse(IncidentResponse):
-    findings: List[IncidentFindingSummary] = Field(default_factory=list)
-    events_timeline: List[Dict[str, Any]] = Field(default_factory=list)
+    findings: list[IncidentFindingSummary] = Field(default_factory=list)
+    events_timeline: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class IncidentContainmentRequest(BaseModel):
@@ -90,5 +91,5 @@ class IncidentContainmentResponse(BaseModel):
     incident_id: str
     status: str
     contained_entities_count: int
-    actions_triggered: List[Dict[str, Any]] = Field(default_factory=list)
+    actions_triggered: list[dict[str, Any]] = Field(default_factory=list)
     timestamp: datetime.datetime

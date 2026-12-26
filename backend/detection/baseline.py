@@ -1,8 +1,10 @@
-from abc import ABC, abstractmethod
-from typing import List, Optional, Dict, Any, Set
-from pydantic import BaseModel, Field
-import uuid
 import datetime
+import uuid
+from abc import ABC, abstractmethod
+from typing import Any
+
+from pydantic import BaseModel, Field
+
 from backend.schemas.events import CanonicalEvent
 
 
@@ -15,9 +17,9 @@ class Finding(BaseModel):
     severity: str
     confidence: str = "medium"
     description: str
-    event_id: Optional[str] = None
-    evidence: Dict[str, Any] = Field(default_factory=dict)
-    created_at: datetime.datetime = Field(default_factory=lambda: datetime.datetime.now(datetime.timezone.utc))
+    event_id: str | None = None
+    evidence: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime.datetime = Field(default_factory=lambda: datetime.datetime.now(datetime.UTC))
 
 
 class BaseDetector(ABC):
@@ -30,14 +32,13 @@ class BaseDetector(ABC):
     description: str
 
     @abstractmethod
-    def evaluate(self, event: CanonicalEvent) -> Optional[Finding]:
+    def evaluate(self, event: CanonicalEvent) -> Finding | None:
         """
         Evaluates a single canonical event in the fast path.
         Returns a Finding if a rule/anomaly triggers, else None.
         """
     def reset(self) -> None:
         """Reset internal detector state (used for testing and test isolation)."""
-        pass
 
 
 class BruteForceLoginDetector(BaseDetector):
@@ -59,17 +60,17 @@ class BruteForceLoginDetector(BaseDetector):
         self.window_seconds = window_seconds
         self.spray_threshold = spray_threshold
         # Sliding windows: key -> list of (timestamp_float, event_id)
-        self._actor_windows: Dict[str, List[tuple[float, str]]] = {}
+        self._actor_windows: dict[str, list[tuple[float, str]]] = {}
         # User windows for spray tracking: key -> list of (timestamp_float, event_id, actor)
-        self._user_windows: Dict[str, List[tuple[float, str, str]]] = {}
-        self._seen_event_ids: Set[str] = set()
+        self._user_windows: dict[str, list[tuple[float, str, str]]] = {}
+        self._seen_event_ids: set[str] = set()
 
     def reset(self) -> None:
         self._actor_windows.clear()
         self._user_windows.clear()
         self._seen_event_ids.clear()
 
-    def evaluate(self, event: CanonicalEvent) -> Optional[Finding]:
+    def evaluate(self, event: CanonicalEvent) -> Finding | None:
         if event.event_type != "auth.login_failed":
             return None
 
@@ -121,7 +122,7 @@ class BruteForceLoginDetector(BaseDetector):
                     evidence={
                         "target_user": username,
                         "distinct_sources_count": len(distinct_actors),
-                        "sources": sorted(list(distinct_actors))[:10],
+                        "sources": sorted(distinct_actors)[:10],
                         "window_seconds": self.window_seconds,
                     },
                 )

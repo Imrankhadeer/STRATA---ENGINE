@@ -1,13 +1,13 @@
 import datetime
-from typing import Optional
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserRegisterRequest(BaseModel):
     email: EmailStr = Field(description="Operator or administrator email address")
     password: str = Field(min_length=8, max_length=128, description="Strong account password")
-    tenant_name: Optional[str] = Field(default=None, max_length=128, description="Company or organization workspace name")
-    full_name: Optional[str] = Field(default=None, max_length=128, description="Full name of operator")
+    tenant_name: str | None = Field(default=None, max_length=128, description="Company or organization workspace name")
+    full_name: str | None = Field(default=None, max_length=128, description="Full name of operator")
 
 
 class UserLoginRequest(BaseModel):
@@ -43,7 +43,7 @@ class UserResponse(BaseModel):
     id: str
     tenant_id: str
     email: str
-    full_name: Optional[str] = None
+    full_name: str | None = None
     role: str
     is_active: bool
     is_verified: bool

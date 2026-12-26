@@ -1,12 +1,13 @@
 import hashlib
 import hmac
-import os
 import re
 import secrets
 import time
-from typing import Tuple, Optional, Dict
-from collections import defaultdict
+from threading import Lock
 
+import redis
+
+from backend.config import settings
 
 # OWASP Recommended PBKDF2 Parameters (2024/2026)
 PBKDF2_ALGORITHM = "sha256"
@@ -56,11 +57,11 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
             iterations,
         )
         return hmac.compare_digest(candidate_hash, expected_hash)
-    except Exception:
+    except (TypeError, ValueError, OverflowError):
         return False
 
 
-def validate_password_strength(password: str) -> Tuple[bool, Optional[str]]:
+def validate_password_strength(password: str) -> tuple[bool, str | None]:
     """
     Validates password complexity against international security baselines:
     - Minimum 8 characters (max 128)
@@ -86,32 +87,55 @@ def generate_verification_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def auth_limit_keys(operation: str, ip: str, identifier: str) -> tuple[str, str]:
+    digest = hashlib.sha256(identifier.strip().casefold().encode()).hexdigest()
+    return f'{operation}:ip:{ip}', f'{operation}:identifier:{digest}'
+
+
 class AuthRateLimiter:
+    """Reserve attempts across both buckets in an expiring fixed window."""
+
+    _reserve = """
+    for i, key in ipairs(KEYS) do
+        if tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[i]) then return 0 end
+    end
+    for _, key in ipairs(KEYS) do
+        if redis.call('INCR', key) == 1 then redis.call('EXPIRE', key, ARGV[#ARGV]) end
+    end
+    return 1
     """
-    In-memory sliding window rate limiter to protect authentication endpoints
-    against credential stuffing and brute-force attacks.
-    Can fall back to Redis when distributed state is active.
-    """
-    def __init__(self, max_attempts: int = 5, window_seconds: int = 300):
+
+    def __init__(self, max_attempts: int = 5, window_seconds: int = 300, max_keys: int = 10000):
         self.max_attempts = max_attempts
         self.window_seconds = window_seconds
-        self._attempts: Dict[str, list[float]] = defaultdict(list)
+        self.max_keys = max_keys
+        self._attempts: dict[str, tuple[float, int]] = {}
+        self._lock = Lock()
 
-    def is_rate_limited(self, identifier: str) -> bool:
-        now = time.time()
-        cutoff = now - self.window_seconds
-        # Clean expired timestamps
-        history = [ts for ts in self._attempts[identifier] if ts > cutoff]
-        self._attempts[identifier] = history
-        return len(history) >= self.max_attempts
-
-    def record_attempt(self, identifier: str) -> None:
-        now = time.time()
-        self._attempts[identifier].append(now)
-
-    def reset(self, identifier: str) -> None:
-        if identifier in self._attempts:
-            del self._attempts[identifier]
+    def allow(self, keys: tuple[str, str]) -> bool:
+        limits = (self.max_attempts * 4, self.max_attempts)
+        if settings.REDIS_URL:
+            try:
+                timeout = settings.REDIS_STATE_TIMEOUT_MS / 1000
+                with redis.from_url(settings.REDIS_URL, socket_timeout=timeout, socket_connect_timeout=timeout) as client:
+                    return bool(client.eval(self._reserve, len(keys),
+                                            *(f'cyber_engine:auth_limit:{key}' for key in keys),
+                                            *limits, self.window_seconds))
+            except (redis.RedisError, ValueError):
+                if settings.requires_redis or settings.ENVIRONMENT.lower() in {'production', 'staging'}:
+                    return False
+        with self._lock:
+            now = time.monotonic()
+            while self._attempts and next(iter(self._attempts.values()))[0] <= now:
+                del self._attempts[next(iter(self._attempts))]
+            if len(self._attempts) + sum(key not in self._attempts for key in keys) > self.max_keys:
+                return False
+            if any(self._attempts.get(key, (0, 0))[1] >= limit for key, limit in zip(keys, limits, strict=True)):
+                return False
+            for key in keys:
+                expires, count = self._attempts.get(key, (now + self.window_seconds, 0))
+                self._attempts[key] = (expires, count + 1)
+            return True
 
 
 auth_rate_limiter = AuthRateLimiter(max_attempts=5, window_seconds=300)

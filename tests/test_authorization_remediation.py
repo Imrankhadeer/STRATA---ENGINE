@@ -32,26 +32,19 @@ Strictly verifies fixes for:
 
 import datetime
 import uuid
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
-from backend.db.session import engine, Base
+from backend.core.auth import Permission, create_operator_token, generate_api_key
+from backend.db.session import Base, engine
 from backend.main import app
 from backend.models import (
     ApiKey,
     DefenseActionModel,
     DefenseAuditLogModel,
     Tenant,
-    TenantDefensePolicyModel,
-)
-from backend.core.auth import (
-    ALL_PERMISSIONS,
-    Permission,
-    create_operator_token,
-    generate_api_key,
-    hash_api_key,
 )
 from backend.schemas.defense import (
     ActionScope,
@@ -120,7 +113,7 @@ def _create_sample_action(
     status: str = ActionStatus.AWAITING_APPROVAL.value,
 ) -> DefenseActionModel:
     action_id = f"act-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     action = DefenseActionModel(
         action_id=action_id,
         tenant_id=tenant_id,
@@ -434,7 +427,7 @@ def test_p1_direct_jwt_bearer_authentication_supported(tenant_fixture):
 
 def test_p2_new_api_key_defaults_to_events_ingest_scope(admin_key):
     """Newly created API keys default to least-privilege ['events:ingest']."""
-    raw_key, tenant_id = admin_key
+    raw_key, _tenant_id = admin_key
     client = TestClient(app)
 
     create_res = client.post(
@@ -518,7 +511,7 @@ def test_p2_ingestion_key_authorized_for_telemetry_ingest(ingestion_key):
 
     event_payload = {
         "event_id": f"ev-{uuid.uuid4().hex[:8]}",
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "timestamp": datetime.datetime.now(datetime.UTC).isoformat(),
         "tenant_id": tenant_id,
         "app_id": "payments-api",
         "service_id": "checkout",
@@ -555,7 +548,7 @@ def test_p2_scoped_key_enforcement(admin_key):
     Verifies that a custom key issued with ['defense:actions:read'] can list actions
     but is denied from reading policy (missing 'defense:policy:read').
     """
-    raw_key, tenant_id = admin_key
+    raw_key, _tenant_id = admin_key
     client = TestClient(app)
 
     create_res = client.post(
@@ -653,7 +646,7 @@ def test_p2_postgres_foreign_key_enforced(db_session):
         to_status=ActionStatus.PROPOSED.value,
         transition_trigger="manual.test",
         actor="system:test",
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        timestamp=datetime.datetime.now(datetime.UTC),
     )
     db_session.add(audit)
     with pytest.raises(IntegrityError):
@@ -667,7 +660,7 @@ def test_p2_postgres_audit_log_survives_action_deletion(db_session):
     on defense_audit_log.action_id rather than deleting the audit record or failing.
     """
     action_id = f"act-del-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     action = DefenseActionModel(
         action_id=action_id,
         tenant_id="tenant-alpha",
@@ -719,7 +712,7 @@ def test_postgres_partial_unique_index_enforced(db_session):
     """
     from sqlalchemy.exc import IntegrityError
     fp = f"fp-dup-{uuid.uuid4().hex[:8]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     
     act1 = DefenseActionModel(
         action_id=f"act-1-{uuid.uuid4().hex[:6]}",

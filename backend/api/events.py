@@ -8,18 +8,21 @@ Endpoints:
 """
 
 import datetime
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, status, Query
-from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
-from sqlalchemy import func, or_
+import logging
+from typing import Any, TypedDict
 
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_
+from sqlalchemy.orm import Session
+
+from backend.core.auth import AuthContext, get_current_auth
 from backend.db.session import get_db
-from backend.core.auth import get_current_auth, AuthContext
-from backend.models import EventModel
+from backend.models import DeclarativeRuleModel, EventModel
 from backend.ops.bus import ops_bus
 
 router = APIRouter(prefix="/api/v1/events", tags=["Events & Historical Analysis"])
+logger = logging.getLogger(__name__)
 
 SEVERITY_RANKS = {
     "info": 1,
@@ -28,6 +31,12 @@ SEVERITY_RANKS = {
     "high": 4,
     "critical": 5,
 }
+
+
+class TrendBucket(TypedDict):
+    count: int
+    high_critical: int
+    services: set[str]
 
 
 class EventSchema(BaseModel):
@@ -40,34 +49,34 @@ class EventSchema(BaseModel):
     service_id: str
     event_type: str
     severity: str
-    source_resource: Optional[str] = None
-    target_resource: Optional[str] = None
-    trace_id: Optional[str] = None
-    request_id: Optional[str] = None
-    attributes: Dict[str, Any] = Field(default_factory=dict)
-    provenance: Dict[str, Any] = Field(default_factory=dict)
+    source_resource: str | None = None
+    target_resource: str | None = None
+    trace_id: str | None = None
+    request_id: str | None = None
+    attributes: dict[str, Any] = Field(default_factory=dict)
+    provenance: dict[str, Any] = Field(default_factory=dict)
 
 
 class HistoricalSummary(BaseModel):
     total_events: int
-    by_severity: Dict[str, int]
-    by_service: Dict[str, int]
+    by_severity: dict[str, int]
+    by_service: dict[str, int]
 
 
 class HistoricalSearchResponse(BaseModel):
-    events: List[EventSchema]
+    events: list[EventSchema]
     summary: HistoricalSummary
-    comparison: Optional[Dict[str, Any]] = None
-    query_window: Dict[str, str]
+    comparison: dict[str, Any] | None = None
+    query_window: dict[str, str]
 
 
-@router.get("", response_model=List[EventSchema])
+@router.get("", response_model=list[EventSchema])
 async def list_events(
-    app_id: Optional[str] = Query(None, description="Filter by application ID"),
-    service_id: Optional[str] = Query(None, description="Filter by service name"),
-    event_type: Optional[str] = Query(None, description="Filter by event type"),
-    severity: Optional[str] = Query(None, description="Filter by severity level"),
-    trace_id: Optional[str] = Query(None, description="Filter by trace ID"),
+    app_id: str | None = Query(None, description="Filter by application ID"),
+    service_id: str | None = Query(None, description="Filter by service name"),
+    event_type: str | None = Query(None, description="Filter by event type"),
+    severity: str | None = Query(None, description="Filter by severity level"),
+    trace_id: str | None = Query(None, description="Filter by trace ID"),
     limit: int = Query(50, ge=1, le=200, description="Page size limit"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
     db: Session = Depends(get_db),
@@ -114,7 +123,7 @@ async def list_events(
     ]
 
 
-def _parse_iso_datetime(dt_str: Optional[str], param_name: str) -> Optional[datetime.datetime]:
+def _parse_iso_datetime(dt_str: str | None, param_name: str) -> datetime.datetime | None:
     if not dt_str:
         return None
     s = dt_str.strip()
@@ -128,22 +137,22 @@ def _parse_iso_datetime(dt_str: Optional[str], param_name: str) -> Optional[date
     try:
         dt = datetime.datetime.fromisoformat(s)
         if dt.tzinfo is not None:
-            dt = dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+            dt = dt.astimezone(datetime.UTC).replace(tzinfo=None)
         return dt
-    except Exception:
+    except (ValueError, OverflowError) as err:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Invalid ISO-8601 datetime format for '{param_name}': '{dt_str}'. Expected e.g. 2026-11-01T12:00:00Z",
-        )
+        ) from err
 
 
 @router.get("/search", response_model=HistoricalSearchResponse)
 async def search_events_historical(
-    from_param: Optional[str] = Query(None, alias="from", description="UTC start datetime (ISO-8601)"),
-    to_param: Optional[str] = Query(None, alias="to", description="UTC end datetime (ISO-8601)"),
-    category: Optional[str] = Query(None, description="Event type category filter (e.g. auth, exfiltration)"),
-    min_severity: Optional[str] = Query(None, description="Minimum severity threshold"),
-    service_id: Optional[str] = Query(None, description="Filter by service"),
+    from_param: str | None = Query(None, alias="from", description="UTC start datetime (ISO-8601)"),
+    to_param: str | None = Query(None, alias="to", description="UTC end datetime (ISO-8601)"),
+    category: str | None = Query(None, description="Event type category filter (e.g. auth, exfiltration)"),
+    min_severity: str | None = Query(None, description="Minimum severity threshold"),
+    service_id: str | None = Query(None, description="Filter by service"),
     compare_previous: bool = Query(False, description="Compute delta metrics against equivalent prior time window"),
     limit: int = Query(50, ge=1, le=200, description="Max events to return"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
@@ -155,7 +164,7 @@ async def search_events_historical(
     Strictly read-only: Historical queries never invoke detection evaluation or triggers.
     Enforces tenant boundaries and indexed timestamp boundaries.
     """
-    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
     from_time = _parse_iso_datetime(from_param, "from")
     to_time = _parse_iso_datetime(to_param, "to")
@@ -276,7 +285,7 @@ async def search_events_historical(
             },
         )
     except Exception:
-        pass
+        logger.debug("Could not publish historical search telemetry", exc_info=True)
 
     return HistoricalSearchResponse(
         events=[
@@ -318,7 +327,7 @@ class EventTrendPoint(BaseModel):
     interval_start: str
     event_count: int
     high_critical_count: int
-    top_services: List[str] = Field(default_factory=list)
+    top_services: list[str] = Field(default_factory=list)
 
 
 class EventTrendsReport(BaseModel):
@@ -326,10 +335,10 @@ class EventTrendsReport(BaseModel):
     interval_minutes: int
     total_events: int
     anomaly_detected: bool
-    anomaly_reason: Optional[str] = None
-    timeline: List[EventTrendPoint] = Field(default_factory=list)
+    anomaly_reason: str | None = None
+    timeline: list[EventTrendPoint] = Field(default_factory=list)
     generated_at: datetime.datetime = Field(
-        default_factory=lambda: datetime.datetime.now(datetime.timezone.utc)
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
     )
 
 
@@ -344,7 +353,7 @@ async def get_event_trends_report(
     Periodically groups and analyzes historical telemetry for burst anomalies,
     detecting spikes in event rates or unalerted critical activity across microservices.
     """
-    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     start_time = now - datetime.timedelta(hours=window_hours)
 
     events = (
@@ -360,7 +369,7 @@ async def get_event_trends_report(
 
     total_events = len(events)
     # Bucket into interval slices
-    buckets = {}
+    buckets: dict[str, TrendBucket] = {}
     delta = datetime.timedelta(minutes=interval_minutes)
     curr = start_time
     while curr <= now:
@@ -418,8 +427,8 @@ class EventFastTrackRecheckResponse(BaseModel):
     event_id: str
     evaluated_rules_count: int
     findings_generated_count: int
-    matched_rules: List[str] = Field(default_factory=list)
-    findings: List[Dict[str, Any]] = Field(default_factory=list)
+    matched_rules: list[str] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
     latency_microseconds: float
 
 
@@ -478,8 +487,10 @@ async def recheck_event_fast_track(
     Does not duplicate event ingestion.
     """
     import time
-    from backend.detection.registry import runtime_rule_registry
+
+    from backend.detection.replay import ReplayValidationEngine
     from backend.schemas.events import CanonicalEvent
+    from backend.schemas.rules import DeclarativeRule
 
     ev = db.query(EventModel).filter(
         EventModel.event_id == event_id,
@@ -507,15 +518,21 @@ async def recheck_event_fast_track(
         provenance=ev.provenance or {},
     )
 
-    t0 = time.perf_counter()
-    findings = runtime_rule_registry.evaluate_event(canonical_ev, db)
-    t1 = time.perf_counter()
-    latency_us = round((t1 - t0) * 1_000_000.0, 2)
-
     active_rules = db.query(DeclarativeRuleModel).filter(
         DeclarativeRuleModel.tenant_id == auth.tenant_id,
         DeclarativeRuleModel.status == "active",
-    ).count()
+    ).all()
+    engine = ReplayValidationEngine()
+    t0 = time.perf_counter()
+    findings = []
+    for row in active_rules:
+        rule = DeclarativeRule.model_validate(row, from_attributes=True)
+        detector = engine.instantiate_detector(rule, isolated=True)
+        finding = detector.evaluate(canonical_ev)
+        if finding is not None:
+            finding.detector_id = rule.rule_id
+            findings.append(finding)
+    latency_us = round((time.perf_counter() - t0) * 1_000_000.0, 2)
 
     matched_rules = [f.detector_id for f in findings if f.detector_id]
     formatted_findings = [
@@ -530,7 +547,7 @@ async def recheck_event_fast_track(
 
     return EventFastTrackRecheckResponse(
         event_id=event_id,
-        evaluated_rules_count=active_rules,
+        evaluated_rules_count=len(active_rules),
         findings_generated_count=len(findings),
         matched_rules=matched_rules,
         findings=formatted_findings,

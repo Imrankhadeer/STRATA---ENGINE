@@ -1,14 +1,14 @@
 import uuid
-import pytest
-from starlette.testclient import TestClient
-from sqlalchemy.orm import Session
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from backend.main import app
+from sqlalchemy.orm import Session
+from starlette.testclient import TestClient
+
 from backend.config import settings
+from backend.core.auth import Permission, hash_api_key
 from backend.db.session import engine
-from backend.models import ApiKey, SecurityFinding, DeclarativeRuleModel
-from backend.core.auth import hash_api_key, Permission
+from backend.main import app
+from backend.models import ApiKey, SecurityFinding
 
 client = TestClient(app)
 
@@ -74,12 +74,11 @@ def test_assistant_chat_with_ingest_only_key(monkeypatch):
     assert "reply" in res.json()
 
 
-def test_assistant_chat_grounded_findings_fallback(monkeypatch):
+def test_assistant_chat_grounded_findings_fallback(monkeypatch, client, db_session):
     """Verify that when findings exist in the DB, fallback accurately cites them with real IDs and returns validated citations."""
     monkeypatch.setattr(settings, "INVESTIGATOR_PROVIDER", "mock")
     fid = f"fnd-{uuid.uuid4().hex[:8]}"
-    with Session(engine) as session:
-        session.add(SecurityFinding(
+    db_session.add(SecurityFinding(
             finding_id=fid,
             tenant_id="tenant-alpha",
             detector_id="detector.cross_service.exfiltration",
@@ -88,10 +87,10 @@ def test_assistant_chat_grounded_findings_fallback(monkeypatch):
             description="A multi-stage exfiltration attack sequence was detected.",
             severity="critical",
             status="confirmed",
-            created_at=datetime.now(timezone.utc),
+            created_at=datetime.now(UTC),
             evidence={"services": ["api-service", "worker-service", "database-service"]},
-        ))
-        session.commit()
+    ))
+    db_session.commit()
 
     res = client.post(
         "/api/v1/assistant/chat",
@@ -106,6 +105,15 @@ def test_assistant_chat_grounded_findings_fallback(monkeypatch):
     # Citation should be validated against DB
     citations = data.get("citations", [])
     assert any(c["id"] == fid and c["verified"] is True for c in citations)
+
+
+def test_assistant_model_unavailable(monkeypatch):
+    monkeypatch.setattr(settings, 'INVESTIGATOR_PROVIDER', 'muse')
+    monkeypatch.setattr(settings, 'INVESTIGATOR_API_KEY', '')
+    res = client.post('/api/v1/assistant/chat', headers=AUTH_HEADER,
+                      json={'message': 'Is PostgreSQL healthy?'})
+    assert res.status_code == 503
+    assert res.json()['detail'] == 'Assistant model is unavailable.'
 
 
 def test_assistant_clear_conversation(monkeypatch):

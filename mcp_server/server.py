@@ -7,7 +7,7 @@ Exposes tools, resources, and prompts for AI coding assistants (Cursor, Claude D
 import json
 import logging
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from mcp_server.schemas import CANONICAL_EVENT_SCHEMA, RECOMMENDED_EVENT_TYPES
 from mcp_server.tools import (
@@ -39,7 +39,7 @@ SERVER_NAME = "ternline-mcp"
 SERVER_VERSION = "1.0.0"
 
 # Tool Definitions compliant with MCP Tool schema
-TOOLS_REGISTRY: List[Dict[str, Any]] = [
+TOOLS_REGISTRY: list[dict[str, Any]] = [
     {
         "name": "ternline_get_sdk_instructions",
         "description": "Get integration guides, SDK setup patterns, and security practices for a specific programming language (python, go, nodejs, java, rust).",
@@ -320,7 +320,7 @@ TOOLS_REGISTRY: List[Dict[str, Any]] = [
 ]
 
 # MCP Resources
-RESOURCES_REGISTRY: List[Dict[str, Any]] = [
+RESOURCES_REGISTRY: list[dict[str, Any]] = [
     {
         "uri": "ternline://schema/event",
         "name": "Canonical Event Schema",
@@ -348,7 +348,7 @@ RESOURCES_REGISTRY: List[Dict[str, Any]] = [
 ]
 
 # MCP Prompts
-PROMPTS_REGISTRY: List[Dict[str, Any]] = [
+PROMPTS_REGISTRY: list[dict[str, Any]] = [
     {
         "name": "integrate_telemetry",
         "description": "Step-by-step instructions for instrumenting an application with Ternline security telemetry.",
@@ -398,7 +398,7 @@ class MCPServer:
     def __init__(self):
         self.is_running = True
 
-    def handle_request(self, request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    def handle_request(self, request: dict[str, Any]) -> dict[str, Any] | None:
         """
         Dispatches incoming JSON-RPC 2.0 requests to the appropriate handler.
         """
@@ -458,7 +458,7 @@ class MCPServer:
         else:
             return self._reply_error(req_id, -32601, f"Method '{method}' not found")
 
-    def _execute_tool(self, req_id: Any, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    def _execute_tool(self, req_id: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """
         Executes a registered tool and wraps result in MCP content format.
         """
@@ -548,13 +548,13 @@ class MCPServer:
 
             return self._reply_success(req_id, res)
         except Exception as e:
-            logger.exception("Error executing tool %s: %s", name, e)
+            logger.exception("Error executing tool %s: %s", name, e)  # noqa: TRY401 - Preserve the log message without traceback formatting.
             return self._reply_success(req_id, {
-                "content": [{"type": "text", "text": f"Tool execution failed: {str(e)}"}],
+                "content": [{"type": "text", "text": f"Tool execution failed: {e!s}"}],
                 "isError": True
             })
 
-    def _read_resource(self, req_id: Any, uri: str) -> Dict[str, Any]:
+    def _read_resource(self, req_id: Any, uri: str) -> dict[str, Any]:
         """
         Returns resource content for known URIs.
         """
@@ -608,7 +608,7 @@ class MCPServer:
         else:
             return self._reply_error(req_id, -32602, f"Resource URI not found: '{uri}'")
 
-    def _get_prompt(self, req_id: Any, name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+    def _get_prompt(self, req_id: Any, name: str, args: dict[str, Any]) -> dict[str, Any]:
         """
         Returns dynamic prompt messages for code generation and integration workflows.
         """
@@ -679,15 +679,15 @@ class MCPServer:
         else:
             return self._reply_error(req_id, -32602, f"Prompt not found: '{name}'")
 
-    def _reply_success(self, req_id: Any, result: Any) -> Dict[str, Any]:
+    def _reply_success(self, req_id: Any, result: Any) -> dict[str, Any]:
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": result
         }
 
-    def _reply_error(self, req_id: Any, code: int, message: str, data: Any = None) -> Dict[str, Any]:
-        err_obj: Dict[str, Any] = {"code": code, "message": message}
+    def _reply_error(self, req_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+        err_obj: dict[str, Any] = {"code": code, "message": message}
         if data is not None:
             err_obj["data"] = data
         return {
@@ -728,7 +728,7 @@ class MCPServer:
                 logger.info("Shutdown signal received.")
                 break
             except Exception as e:
-                logger.exception("Unexpected error in MCP stdio loop: %s", e)
+                logger.exception("Unexpected error in MCP stdio loop: %s", e)  # noqa: TRY401 - Preserve the log message without traceback formatting.
 
 
 def main():

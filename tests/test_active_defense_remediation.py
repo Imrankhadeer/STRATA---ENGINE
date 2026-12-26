@@ -38,49 +38,19 @@ Strictly verifies fixes for P0, P1, and P2 security issues and gaps:
 """
 
 import datetime
-import threading
-import time
 import uuid
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.core.auth import create_operator_token, hash_api_key
 from backend.db.session import engine
-from backend.main import app
-from backend.models import (
-    ApiKey,
-    Base,
-    DefenseActionModel,
-    DefenseAuditLogModel,
-    SecurityFinding,
-    Tenant,
-    TenantDefensePolicyModel,
-)
-from backend.core.auth import hash_api_key, create_operator_token
-from backend.schemas.defense import (
-    ActionScope,
-    ActionStatus,
-    ActionType,
-    CandidateResponseAction,
-    CredentialAuthority,
-    PlannedResponseAction,
-    PolicyEvaluationDecision,
-    ProtectionMode,
-    TargetEntityType,
-    TenantDefensePolicy,
-    TenantDefensePolicyUpdate,
-    canonicalize_principal_id,
-    is_verified_human_principal,
-)
-from backend.defense.policy import PolicyEvaluator
 from backend.defense.approval import (
-    ApprovalManager,
     ActionExpiredError,
-    ActionNotFoundError,
-    ForbiddenTenantApprovalError,
-    InvalidActionStatusError,
+    ApprovalManager,
     SelfApprovalForbiddenError,
     ServiceAccountApprovalForbiddenError,
 )
@@ -91,7 +61,28 @@ from backend.defense.filter import (
     mark_redis_recovered,
 )
 from backend.defense.planner import ResponsePlanner
+from backend.defense.policy import PolicyEvaluator
+from backend.main import app
+from backend.models import (
+    ApiKey,
+    Base,
+    DefenseActionModel,
+    DefenseAuditLogModel,
+    SecurityFinding,
+    Tenant,
+)
 from backend.ops.bus import ops_bus
+from backend.schemas.defense import (
+    ActionScope,
+    ActionStatus,
+    ActionType,
+    PlannedResponseAction,
+    PolicyEvaluationDecision,
+    ProtectionMode,
+    TargetEntityType,
+    TenantDefensePolicy,
+    is_verified_human_principal,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -133,10 +124,10 @@ def _create_sample_action(
     tenant_id: str,
     requested_by: str = "analyst:alice@corp.internal",
     status: ActionStatus = ActionStatus.AWAITING_APPROVAL,
-    expires_at: datetime.datetime = None,
+    expires_at: datetime.datetime | None = None,
     action_type: ActionType = ActionType.TEMPORARY_IP_BLOCK,
     target: str = "198.51.100.99",
-    fingerprint: str = None,
+    fingerprint: str | None = None,
 ) -> DefenseActionModel:
     t = db.query(Tenant).filter(Tenant.id == tenant_id).first()
     if not t:
@@ -147,7 +138,7 @@ def _create_sample_action(
     if fingerprint is None:
         fingerprint = f"fp-{uuid.uuid4().hex[:16]}"
     if expires_at is None:
-        expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=2)
+        expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=2)
 
     db_action = DefenseActionModel(
         action_id=action_id,
@@ -162,7 +153,7 @@ def _create_sample_action(
         parameters={"ip": target, "ttl_seconds": 3600},
         requested_by=requested_by,
         expires_at=expires_at,
-        created_at=datetime.datetime.now(datetime.timezone.utc),
+        created_at=datetime.datetime.now(datetime.UTC),
     )
     db.add(db_action)
     db.commit()
@@ -349,7 +340,7 @@ def test_remediation_batch_ingestion_tenant_isolation(auth_client):
 def test_remediation_expired_action_approval_rejected_direct():
     with Session(bind=engine) as db:
         # Create an action expired 10 minutes ago
-        past_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=10)
+        past_time = datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=10)
         action = _create_sample_action(
             db,
             tenant_id="tenant-remed-exp",
@@ -366,7 +357,7 @@ def test_remediation_expired_action_approval_rejected_direct():
                 approver_identity="security-lead:bob@corp.internal",
                 rationale="Approved after incident post-mortem",
             )
-        assert f"expired at" in str(exc_info.value).lower()
+        assert "expired at" in str(exc_info.value).lower()
         assert "cannot be approved" in str(exc_info.value).lower()
 
         # Check atomic status transition to EXPIRED
@@ -386,7 +377,7 @@ def test_remediation_expired_action_approval_rejected_direct():
 
 def test_remediation_expired_action_approval_rejected_via_api(auth_client):
     tenant_id = auth_client.test_tenant_id
-    past_time = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=5)
+    past_time = datetime.datetime.now(datetime.UTC) - datetime.timedelta(minutes=5)
 
     with Session(bind=engine) as db:
         action = _create_sample_action(
@@ -414,7 +405,7 @@ def test_remediation_expired_action_approval_rejected_via_api(auth_client):
 def test_remediation_timezone_naive_legacy_expiry_handled_correctly():
     with Session(bind=engine) as db:
         # Timezone-naive past timestamp (simulating legacy database records)
-        naive_past = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).replace(tzinfo=None)
+        naive_past = (datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=1)).replace(tzinfo=None)
         action = _create_sample_action(
             db,
             tenant_id="tenant-remed-naive",
@@ -435,7 +426,7 @@ def test_remediation_timezone_naive_legacy_expiry_handled_correctly():
 
 def test_remediation_future_expiry_approved_successfully():
     with Session(bind=engine) as db:
-        future_time = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)
+        future_time = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)
         action = _create_sample_action(
             db,
             tenant_id="tenant-remed-future",
@@ -487,7 +478,7 @@ def test_remediation_approver_service_accounts_rejected(bot_identity):
 
 @pytest.mark.parametrize("blank_identity", ["", "   ", None])
 def test_remediation_approver_blank_identity_rejected(blank_identity):
-    is_human, reason = is_verified_human_principal(blank_identity)
+    is_human, _reason = is_verified_human_principal(blank_identity)
     assert not is_human
 
     with Session(bind=engine) as db:
@@ -644,7 +635,7 @@ def test_remediation_database_partial_unique_index_enforced():
             status=ActionStatus.PROPOSED.value,
             parameters={"ip": "198.51.100.200"},
             requested_by="analyst:alice@corp.internal",
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         s1.add(a1)
         s1.commit()
@@ -662,7 +653,7 @@ def test_remediation_database_partial_unique_index_enforced():
             status=ActionStatus.AWAITING_APPROVAL.value,  # Also an active status
             parameters={"ip": "198.51.100.200"},
             requested_by="analyst:bob@corp.internal",
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         s2.add(a2)
         with pytest.raises(IntegrityError):
@@ -697,7 +688,7 @@ def test_remediation_terminal_statuses_do_not_block_reproposal():
             status=ActionStatus.EXPIRED.value,  # Terminal status
             parameters={"ip": "198.51.100.201"},
             requested_by="analyst:alice@corp.internal",
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         s.add(a1)
         s.commit()
@@ -715,7 +706,7 @@ def test_remediation_terminal_statuses_do_not_block_reproposal():
             status=ActionStatus.PROPOSED.value,
             parameters={"ip": "198.51.100.201"},
             requested_by="analyst:bob@corp.internal",
-            created_at=datetime.datetime.now(datetime.timezone.utc),
+            created_at=datetime.datetime.now(datetime.UTC),
         )
         s.add(a2)
         # Must commit successfully without IntegrityError

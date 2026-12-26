@@ -11,7 +11,7 @@ Responsibilities:
 
 import datetime
 import logging
-from typing import Optional
+
 from sqlalchemy.orm import Session
 
 from backend.models import (
@@ -21,7 +21,6 @@ from backend.models import (
 from backend.schemas.defense import (
     ActionStatus,
     ActionType,
-    CandidateResponseAction,
     PlannedResponseAction,
     PolicyEvaluationDecision,
     PolicyEvaluationResult,
@@ -48,7 +47,7 @@ class PolicyEvaluator:
     def evaluate(
         self,
         action: PlannedResponseAction,
-        policy_override: Optional[TenantDefensePolicy] = None,
+        policy_override: TenantDefensePolicy | None = None,
     ) -> PolicyEvaluationResult:
         """
         Evaluates a planned defense action and returns an authoritative PolicyEvaluationResult.
@@ -258,7 +257,7 @@ class PolicyEvaluator:
         """
         Counts executed autonomous actions within the past 1 hour for this tenant.
         """
-        one_hour_ago = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+        one_hour_ago = datetime.datetime.now(datetime.UTC) - datetime.timedelta(hours=1)
         count = (
             self.db.query(DefenseActionModel)
             .filter(

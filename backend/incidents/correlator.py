@@ -9,7 +9,6 @@ dynamically escalates composite severity, and emits live operational bus updates
 import datetime
 import logging
 import uuid
-from typing import Any, Dict, List, Optional, Set, Tuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,18 +19,18 @@ from backend.models import (
     SecurityFinding,
 )
 from backend.ops.bus import ops_bus
-from backend.schemas.incidents import IncidentSeverity, IncidentStatus
+from backend.schemas.incidents import IncidentStatus
 
 logger = logging.getLogger("cyber_engine.incidents.correlator")
 
-SEVERITY_WEIGHTS: Dict[str, int] = {
+SEVERITY_WEIGHTS: dict[str, int] = {
     "critical": 4,
     "high": 3,
     "medium": 2,
     "low": 1,
 }
 
-DETECTOR_MITRE_MAP: Dict[str, Dict[str, List[str]]] = {
+DETECTOR_MITRE_MAP: dict[str, dict[str, list[str]]] = {
     "detector.auth.brute_force": {
         "tactics": ["TA0006"],
         "techniques": ["T1110", "T1078"],
@@ -74,7 +73,7 @@ class IncidentCorrelator:
         service_id = evidence.get("service_id") or evidence.get("target_service")
 
         # 2. Search for existing active incident within active correlation window (last 6 hours)
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         window_start = now - datetime.timedelta(hours=6)
 
         query = (
@@ -87,7 +86,7 @@ class IncidentCorrelator:
         )
 
         open_incidents = query.all()
-        matched_incident: Optional[IncidentModel] = None
+        matched_incident: IncidentModel | None = None
 
         # Matching priority:
         # A. Direct trace_id match
@@ -112,7 +111,7 @@ class IncidentCorrelator:
 
         return incident
 
-    def aggregate_unassigned_findings(self, tenant_id: str) -> List[IncidentModel]:
+    def aggregate_unassigned_findings(self, tenant_id: str) -> list[IncidentModel]:
         """
         Scans for SecurityFinding records not yet associated with any incident
         and correlates them into incident cases.
@@ -132,7 +131,7 @@ class IncidentCorrelator:
             .all()
         )
 
-        correlated_incidents: List[IncidentModel] = []
+        correlated_incidents: list[IncidentModel] = []
         for finding in unassigned_findings:
             inc = self.correlate_finding(finding)
             if inc not in correlated_incidents:
@@ -144,11 +143,11 @@ class IncidentCorrelator:
         self,
         incident: IncidentModel,
         finding: SecurityFinding,
-        trace_id: Optional[str],
-        client_ip: Optional[str],
-        service_id: Optional[str],
+        trace_id: str | None,
+        client_ip: str | None,
+        service_id: str | None,
     ) -> IncidentModel:
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
 
         # Link junction table if not already linked
         existing_link = (
@@ -171,27 +170,27 @@ class IncidentCorrelator:
             incident.finding_count += 1
 
         # Update trace IDs
-        traces: Set[str] = set(incident.trace_ids or [])
+        traces: set[str] = set(incident.trace_ids or [])
         if trace_id:
             traces.add(trace_id)
-        incident.trace_ids = sorted(list(traces))
+        incident.trace_ids = sorted(traces)
 
         # Update affected services
-        services: Set[str] = set(incident.affected_services or [])
+        services: set[str] = set(incident.affected_services or [])
         if service_id:
             services.add(service_id)
         if hasattr(finding, "services") and finding.services:
             services.update(finding.services)
-        incident.affected_services = sorted(list(services))
+        incident.affected_services = sorted(services)
 
         # Update MITRE mappings
         mitre_info = DETECTOR_MITRE_MAP.get(finding.detector_id, {})
-        tactics: Set[str] = set(incident.mitre_tactics or [])
-        techniques: Set[str] = set(incident.mitre_techniques or [])
+        tactics: set[str] = set(incident.mitre_tactics or [])
+        techniques: set[str] = set(incident.mitre_techniques or [])
         tactics.update(mitre_info.get("tactics", []))
         techniques.update(mitre_info.get("techniques", []))
-        incident.mitre_tactics = sorted(list(tactics))
-        incident.mitre_techniques = sorted(list(techniques))
+        incident.mitre_tactics = sorted(tactics)
+        incident.mitre_techniques = sorted(techniques)
 
         # Recalculate composite severity
         f_weight = SEVERITY_WEIGHTS.get(finding.severity.lower(), 2)
@@ -212,7 +211,7 @@ class IncidentCorrelator:
         ops_bus.publish(
             component="incidents",
             event_type="incident.updated",
-            level="warning" if incident.severity in ("critical", "high") else "info",
+            level="warn" if incident.severity in ("critical", "high") else "info",
             message=f"Incident '{incident.incident_id}' updated: correlated finding '{finding.title}'",
             tenant_id=incident.tenant_id,
             finding_id=finding.finding_id,
@@ -229,12 +228,12 @@ class IncidentCorrelator:
     def _create_new_incident(
         self,
         finding: SecurityFinding,
-        trace_id: Optional[str],
-        client_ip: Optional[str],
-        user_id: Optional[str],
-        service_id: Optional[str],
+        trace_id: str | None,
+        client_ip: str | None,
+        user_id: str | None,
+        service_id: str | None,
     ) -> IncidentModel:
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         date_str = now.strftime("%Y%m%d")
         inc_id = f"INC-{date_str}-{uuid.uuid4().hex[:6].upper()}"
 
@@ -251,13 +250,13 @@ class IncidentCorrelator:
             primary_type = "service"
             primary_id = service_id
 
-        services: Set[str] = set()
+        services: set[str] = set()
         if service_id:
             services.add(service_id)
         if hasattr(finding, "services") and finding.services:
             services.update(finding.services)
 
-        traces: Set[str] = set()
+        traces: set[str] = set()
         if trace_id:
             traces.add(trace_id)
 
@@ -275,8 +274,8 @@ class IncidentCorrelator:
             lead_detector_id=finding.detector_id,
             primary_entity_type=primary_type,
             primary_entity_id=primary_id,
-            trace_ids=sorted(list(traces)),
-            affected_services=sorted(list(services)),
+            trace_ids=sorted(traces),
+            affected_services=sorted(services),
             mitre_tactics=tactics,
             mitre_techniques=techniques,
             finding_count=1,
@@ -308,7 +307,7 @@ class IncidentCorrelator:
         ops_bus.publish(
             component="incidents",
             event_type="incident.created",
-            level="error" if incident.severity == "critical" else "warning",
+            level="error" if incident.severity == "critical" else "warn",
             message=f"New incident initialized: '{incident.title}' [{inc_id}]",
             tenant_id=incident.tenant_id,
             finding_id=finding.finding_id,

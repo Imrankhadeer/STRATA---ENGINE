@@ -21,22 +21,19 @@ Proves:
    - Attack execution -> real telemetry ingestion -> declarative detection -> finding creation.
 """
 
-import pytest
 import datetime
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-from backend.models import DeclarativeRuleModel, SecurityFinding, Tenant, ApiKey
-from backend.core.auth import hash_api_key
-from backend.detection.registry import runtime_rule_registry, RuntimeRuleRegistry
 from backend.detection.generic_evaluator import GenericDeclarativeEvaluator
+from backend.detection.registry import RuntimeRuleRegistry, runtime_rule_registry
+from backend.models import DeclarativeRuleModel, SecurityFinding
 from backend.schemas.declarative_spec import (
     LEGACY_BRUTE_FORCE_DECLARATIVE_SPEC,
     LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
 )
 from backend.schemas.events import CanonicalEvent
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID, RAW_TEST_API_KEY
-
+from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
 # -----------------------------------------------------------------------------
 # Section 1: Complete Rule Lifecycle, Disablement, Rollback & Restart
@@ -236,24 +233,19 @@ def test_concurrent_rule_updates_and_ingestion(client, auth_headers, db_session)
     errors = []
 
     def reader():
-        try:
-            for _ in range(50):
-                detectors = runtime_rule_registry.get_active_detectors(TEST_TENANT_ID, db_session)
-                assert isinstance(detectors, list)
-        except Exception as e:
-            errors.append(e)
+        for _ in range(50):
+            detectors = runtime_rule_registry.get_active_detectors(TEST_TENANT_ID, db_session)
+            assert isinstance(detectors, list)
 
     def invalidator():
-        try:
-            for _ in range(50):
-                runtime_rule_registry.invalidate(TEST_TENANT_ID)
-        except Exception as e:
-            errors.append(e)
+        for _ in range(50):
+            runtime_rule_registry.invalidate(TEST_TENANT_ID)
 
     with ThreadPoolExecutor(max_workers=8) as executor:
         futures = [executor.submit(reader) for _ in range(4)] + [executor.submit(invalidator) for _ in range(4)]
         for f in futures:
-            f.result()
+            if (error := f.exception()) is not None:
+                errors.append(error)
 
     assert len(errors) == 0
 
@@ -278,7 +270,7 @@ def test_hypothesis1_future_timestamp_cannot_evict_correlation_state():
         max_future_skew_seconds=300.0,
     )
 
-    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
     trace_id = "trc-hypothesis1-001"
 
     # Stage 1 (API Request) arrives at 12:00:00
@@ -372,7 +364,7 @@ def test_hypothesis1_out_of_order_events_correlate_correctly():
         spec=LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
     )
 
-    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    t0 = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
     trace_id = "trc-ooo-123"
 
     # Stage 3 arrives FIRST
@@ -439,7 +431,7 @@ def test_hypothesis1_late_events_beyond_retention_dropped():
         max_late_arrival_seconds=86400.0,
     )
 
-    t_now = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    t_now = datetime.datetime(2026, 10, 31, 12, 0, 0, tzinfo=datetime.UTC)
 
     # Establish watermark with current event
     ev_now = CanonicalEvent(
@@ -487,8 +479,8 @@ def test_hypothesis1_multi_tenant_timeline_isolation():
         spec=LEGACY_EXFILTRATION_DECLARATIVE_SPEC,
     )
 
-    t_tenant_a = datetime.datetime(2026, 10, 31, 10, 0, 0, tzinfo=datetime.timezone.utc)
-    t_tenant_b = datetime.datetime(2026, 10, 31, 18, 0, 0, tzinfo=datetime.timezone.utc)
+    t_tenant_a = datetime.datetime(2026, 10, 31, 10, 0, 0, tzinfo=datetime.UTC)
+    t_tenant_b = datetime.datetime(2026, 10, 31, 18, 0, 0, tzinfo=datetime.UTC)
 
     # Tenant A Stage 1 at 10:00:00
     ev_a1 = CanonicalEvent(
@@ -554,7 +546,7 @@ def test_runtime_active_declarative_rule_suppresses_duplicate_native_finding(cli
     runtime_rule_registry.invalidate(TEST_TENANT_ID)
 
     # Ingest 5 failed logins through live HTTP ingestion pipeline
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     for i in range(5):
         res = client.post(
             "/v1/events",
@@ -610,7 +602,7 @@ def test_runtime_native_detector_fallback_when_declarative_rule_disabled(client,
     runtime_rule_registry.invalidate(TEST_TENANT_ID)
 
     # Ingest failed logins to trigger native detector fallback (threshold = 3 in fast_detectors)
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     for i in range(3):
         res = client.post(
             "/v1/events",
@@ -667,7 +659,7 @@ def test_hybrid_cyber_range_apt_attack_to_declarative_finding(client, auth_heade
     runtime_rule_registry.invalidate(TEST_TENANT_ID)
 
     shared_trace_id = f"trc_apt_{uuid.uuid4().hex[:10]}"
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
 
     # 2. Stage 1: API Exploit Request
     ev_api = {

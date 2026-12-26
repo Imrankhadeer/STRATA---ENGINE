@@ -8,14 +8,16 @@ Validates:
 """
 
 import datetime
+
 import pytest
-from backend.models import SecurityFinding, InvestigationReport
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+
+from backend.models import InvestigationReport, SecurityFinding
+from tests.conftest import TEST_TENANT_ID
 
 
 @pytest.fixture
 def seed_investigations(db_session):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     # Seed findings first
     f1 = SecurityFinding(
         finding_id="find-inv-1",
@@ -84,6 +86,15 @@ def seed_investigations(db_session):
     db_session.commit()
 
 
+def test_finding_details_by_report_id_is_read_only(client, auth_headers, seed_investigations, db_session):
+    response = client.get('/api/v1/findings/inv-rep-001', headers=auth_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()['investigation_ids'] == ['inv-rep-001']
+    assert response.json()['status'] == 'open'
+    assert db_session.query(InvestigationReport).filter_by(investigation_id='inv-rep-001').one().verdict == 'confirmed_threat'
+    assert client.get('/api/v1/findings/inv-rep-other', headers=auth_headers).status_code == 404
+
+
 def test_list_investigations_tenant_isolated(client, auth_headers, seed_investigations):
     res = client.get("/api/v1/investigations", headers=auth_headers)
     assert res.status_code == 200
@@ -113,7 +124,7 @@ def test_investigation_disposition_resolved(client, auth_headers, seed_investiga
 
 
 def test_investigation_disposition_query_finding(client, auth_headers, db_session):
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     # SecurityFinding must exist due to foreign key constraint
     sf = SecurityFinding(
         finding_id="query-377f344a",

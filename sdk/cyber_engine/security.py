@@ -4,7 +4,7 @@ Language-agnostic rules for PII/Secret scrubbing, payload size bounding, and URL
 """
 
 import re
-from typing import Any, Dict, List, Set, Union
+from typing import Any
 from urllib.parse import urlparse
 
 # Universal pattern for sensitive keys to automatically redact

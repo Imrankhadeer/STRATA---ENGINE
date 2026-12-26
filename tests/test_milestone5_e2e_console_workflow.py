@@ -3,7 +3,7 @@ Milestone 5 Full End-to-End Verification Test Suite.
 
 Simulates the complete user and analyst workflow across the live console:
 1. Frontend delivery of landing page and console (/ and /console)
-2. Development session bootstrap (/api/v1/demo/session)
+2. Authentication using a provisioned test credential
 3. Simulated attack execution (/api/v1/simulation/run) triggering deterministic Fast Track
 4. Security finding observation and filtering (/api/v1/findings)
 5. Deep Track investigation activation with evidence grounding
@@ -11,14 +11,13 @@ Simulates the complete user and analyst workflow across the live console:
 7. Human analyst feedback audit trail on findings
 """
 
-import pytest
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from backend.schemas.investigation import (
-    InvestigationFinding,
-    Hypothesis,
     CandidateDetectorRule,
     EvidenceCitation,
+    Hypothesis,
+    InvestigationFinding,
 )
 
 
@@ -32,12 +31,7 @@ def test_full_console_lifecycle_e2e(client, auth_headers):
     assert console_resp.status_code == 200
     assert "TERNLINE CONTROL ROOM" in console_resp.text
 
-    # 2. Bootstrap demo session
-    session_resp = client.get("/api/v1/demo/session")
-    assert session_resp.status_code == 200
-    session_data = session_resp.json()
-    assert session_data["tenant_id"] == "tenant-alpha"
-    active_headers = {"Authorization": f"Bearer {session_data['api_key']}"}
+    active_headers = auth_headers
 
     # 3. Trigger attack simulation: cross-service exfiltration
     sim_resp = client.post(

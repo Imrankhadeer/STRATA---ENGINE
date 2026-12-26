@@ -1,8 +1,8 @@
-import pytest
-from datetime import datetime, timezone
 import uuid
+from datetime import UTC, datetime
+
 from backend.models import EventModel
-from tests.conftest import TEST_TENANT_ID, TEST_APP_ID
+from tests.conftest import TEST_APP_ID, TEST_TENANT_ID
 
 
 def test_health_check(client):
@@ -36,7 +36,7 @@ def test_valid_event_ingestion_and_persistence(client, auth_headers, db_session)
     payload = {
         "event_id": event_id,
         "schema_version": "1.0.0",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "app_id": TEST_APP_ID,
         "service_id": "auth-service",
         "event_type": "auth.user_registered",
@@ -91,7 +91,7 @@ def test_duplicate_event_handling(client, auth_headers):
         "app_id": TEST_APP_ID,
         "service_id": "api",
         "event_type": "http.request",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "attributes": {"path": "/health"}
     }
 
@@ -114,7 +114,7 @@ def test_tenant_and_app_scoping_isolation(client, auth_headers):
         "app_id": "unauthorized-other-app",
         "service_id": "auth-service",
         "event_type": "auth.login",
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
     res = client.post("/v1/events", headers=auth_headers, json=mismatched_app_event)
     assert res.status_code == 403
@@ -132,14 +132,14 @@ def test_batch_ingestion(client, auth_headers):
                 "app_id": TEST_APP_ID,
                 "service_id": "worker",
                 "event_type": "job.started",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             },
             {
                 "event_id": event2_id,
                 "app_id": TEST_APP_ID,
                 "service_id": "worker",
                 "event_type": "job.finished",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             }
         ]
     }

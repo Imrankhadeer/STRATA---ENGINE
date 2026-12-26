@@ -1,21 +1,25 @@
 import logging
 import time
 from collections import defaultdict
-from typing import List, Optional, Dict, Tuple
-from fastapi import APIRouter, Depends, HTTPException, status, Request
-from sqlalchemy.orm import Session
+
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from backend.config import settings
+from backend.core.auth import (
+    AuthContext,
+    Permission,
+    require_permission,
+)
 from backend.db.session import get_db
-from backend.models import EventModel, SecurityFinding
-from backend.schemas.events import CanonicalEvent, IngestBatchRequest, IngestResponse
-from backend.core.auth import get_current_auth, AuthContext, Permission, require_permission
-from backend.detection.baseline import BaseDetector, BruteForceLoginDetector, Finding
+from backend.detection.baseline import BaseDetector, BruteForceLoginDetector
 from backend.detection.correlation import CrossServiceExfiltrationDetector
 from backend.detection.registry import runtime_rule_registry
+from backend.models import EventModel, SecurityFinding
 from backend.ops.bus import ops_bus
 from backend.ops.metrics import metrics_registry
+from backend.schemas.events import CanonicalEvent, IngestBatchRequest, IngestResponse
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +27,7 @@ router = APIRouter(prefix="/v1", tags=["telemetry"])
 
 # In-memory Token Bucket Rate Limiter per Tenant
 # (tokens_available, last_refreshed_timestamp)
-_rate_limit_state: Dict[str, Tuple[float, float]] = defaultdict(lambda: (float(settings.INGESTION_RATE_LIMIT_PER_MINUTE), time.time()))
+_rate_limit_state: dict[str, tuple[float, float]] = defaultdict(lambda: (float(settings.INGESTION_RATE_LIMIT_PER_MINUTE), time.time()))
 _rate_limit_redis_client = None
 _TOKEN_BUCKET_SCRIPT = """
 local values = redis.call('HMGET', KEYS[1], 'tokens', 'updated_ms')
@@ -73,7 +77,7 @@ def _check_rate_limit(tenant_id: str, count: int = 1) -> bool:
                 )
             )
         except Exception as exc:
-            if settings.ENVIRONMENT.lower() in ("production", "staging") or settings.REDIS_REQUIRED:
+            if settings.requires_redis:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail="Distributed ingestion rate limiting is unavailable.",
@@ -100,6 +104,7 @@ def _enqueue_async_event(event: CanonicalEvent, tenant_id: str) -> bool:
         return False
     try:
         import redis
+
         from backend.detection.worker import TelemetryWorker
 
         client = redis.Redis.from_url(
@@ -111,8 +116,8 @@ def _enqueue_async_event(event: CanonicalEvent, tenant_id: str) -> bool:
             redis_client=client,
             queue_key=settings.ASYNC_QUEUE_KEY,
         ).enqueue(event.model_dump(mode="json"), tenant_id)
-    except Exception as exc:
-        logger.warning("Could not enqueue event asynchronously; falling back to synchronous detection: %s", exc)
+    except Exception:
+        logger.warning("Could not enqueue event asynchronously; falling back to synchronous detection", exc_info=True)
         return False
 
 def evaluate_event_containment(event: CanonicalEvent, tenant_id: str) -> None:
@@ -147,7 +152,7 @@ def evaluate_event_containment(event: CanonicalEvent, tenant_id: str) -> None:
 
 
 # Baseline native detector instances as safety net
-fast_detectors: List[BaseDetector] = [
+fast_detectors: list[BaseDetector] = [
     BruteForceLoginDetector(failure_threshold=3),
     CrossServiceExfiltrationDetector(time_window_seconds=300),
 ]
@@ -155,7 +160,7 @@ fast_detectors: List[BaseDetector] = [
 
 def evaluate_and_persist_findings(
     event: CanonicalEvent, auth_tenant_id: str, db: Session
-) -> Tuple[str, Optional[str]]:
+) -> tuple[str, str | None]:
     """
     Evaluates an ingested event against:
     1. Active declarative rules loaded dynamically for this tenant (recording rule_id & version).
@@ -215,13 +220,13 @@ def evaluate_and_persist_findings(
             try:
                 from backend.incidents.correlator import IncidentCorrelator
                 IncidentCorrelator(db).correlate_finding(db_finding)
-            except Exception as inc_err:
-                logger.warning("Incident auto-correlation error: %s", inc_err)
+            except Exception:
+                logger.warning("Incident auto-correlation error", exc_info=True)
         except IntegrityError:
             db.rollback()
-        except Exception as e:
+        except Exception:
             db.rollback()
-            logger.error("Failed persisting declarative rule finding: %s", e)
+            logger.exception("Failed persisting declarative rule finding")
 
     # 2. Native baseline detectors (act as fallback if declarative rules failed or don't cover the family)
     for detector in fast_detectors:
@@ -237,8 +242,9 @@ def evaluate_and_persist_findings(
                 trace_id=event.trace_id,
             )
             continue
-        finding = detector.evaluate(event)
-        if finding:
+        native_finding = detector.evaluate(event)
+        if native_finding:
+            finding = native_finding
             db_finding = SecurityFinding(
                 finding_id=finding.finding_id,
                 tenant_id=auth_tenant_id,
@@ -273,13 +279,13 @@ def evaluate_and_persist_findings(
                 try:
                     from backend.incidents.correlator import IncidentCorrelator
                     IncidentCorrelator(db).correlate_finding(db_finding)
-                except Exception as inc_err:
-                    logger.warning("Incident auto-correlation error: %s", inc_err)
+                except Exception:
+                    logger.warning("Incident auto-correlation error", exc_info=True)
             except IntegrityError:
                 db.rollback()
-            except Exception as e:
+            except Exception:
                 db.rollback()
-                logger.error("Failed persisting native finding: %s", e)
+                logger.exception("Failed persisting native finding")
 
     return corr_status, corr_error
 
@@ -391,9 +397,9 @@ async def ingest_event(
             event_ids=[event.event_id],
             errors=[]
         )
-    except Exception as e:
+    except Exception:
         db.rollback()
-        logger.error("Failed to persist event safely", exc_info=True)
+        logger.exception("Failed to persist event safely")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal database persistence failure"
@@ -561,8 +567,9 @@ async def ingest_events_batch(
                 service_id=event.service_id,
                 status="duplicate",
             )
-        except Exception as e:
+        except Exception as exc:  # noqa: BLE001 - Isolate each event without logging exception text that may contain telemetry.
             db.rollback()
+            logger.warning("Batch event processing failed (%s)", type(exc).__name__)
             errors.append({"event_id": event.event_id, "error": "Database error"})
 
     if queued_any and batch_corr_status == "ok":

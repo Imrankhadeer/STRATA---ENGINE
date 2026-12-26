@@ -1,7 +1,9 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker, Session
-from backend.config import settings
 import logging
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, declarative_base, sessionmaker
+
+from backend.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +18,7 @@ def get_engine(db_url: str | None = None):
     url = db_url or settings.DATABASE_URL
     if not url or "sqlite" in url.lower():
         raise RuntimeError("SQLite is not supported. Ternline requires PostgreSQL.")
-    if not (url.startswith("postgresql://") or url.startswith("postgresql+") or url.startswith("postgres://")):
+    if not url.startswith(("postgresql://", "postgresql+", "postgres://")):
         raise RuntimeError(f"Unsupported database scheme: {url}. Ternline requires PostgreSQL.")
 
     # Normalize cloud provider URL schemes (e.g. Render, Railway, Supabase default to postgres://)
