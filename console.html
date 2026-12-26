@@ -3,28 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101215" id="themeColorMeta">
+<meta name="theme-color" content="#0b1417" id="themeColorMeta">
 <title>Ternline — Security Intelligence Console</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <style>
   :root, [data-theme="dark"] {
     color-scheme: dark;
-    --bg: #101215;
-    --rail: #14171B;
-    --surface: #181B20;
-    --surface-hover: #1E2228;
-    --well: #121519;
-    --border: #262B33;
-    --border-strong: #373E49;
-    --ink: #E5E8EC;
-    --ink-2: #A6B0BD;
-    --ink-3: #7A8492;
-    --accent: #E2E6EB;
-    --accent-ink: #101215;
-    --crit: #F26B5E;
+    --bg: #0b1417;
+    --rail: #0e1a1e;
+    --surface: #112126;
+    --surface-hover: #1a3036;
+    --well: #0e1c20;
+    --border: #2a4046;
+    --border-strong: #476369;
+    --ink: #eef6f2;
+    --ink-2: #afc1c2;
+    --ink-3: #93a9ae;
+    --accent: #9df2cc;
+    --accent-ink: #10271f;
+    --accent-soft: #19382f;
+    --chart: #163238;
+    --crit: #ff9087;
     --crit-bg: rgba(242, 107, 94, 0.13);
     --high: #E5A54B;
     --high-bg: rgba(229, 165, 75, 0.13);
-    --med: #69A8E8;
+    --med: #91c7f1;
     --med-bg: rgba(105, 168, 232, 0.13);
     --ok: #54B882;
     --ok-bg: rgba(84, 184, 130, 0.13);
@@ -38,27 +41,29 @@
     --shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
     --spec: inset 0 1px 0 rgba(255, 255, 255, 0.04);
     --r-sm: 6px;
-    --r-md: 9px;
+    --r-md: 12px;
     --ease: cubic-bezier(0.22, 1, 0.36, 1);
     --cell-py: 10px;
     --cell-px: 14px;
-    --sidebar-w: clamp(216px, 15.5vw, 252px);
+    --sidebar-w: clamp(222px, 17vw, 262px);
   }
 
   [data-theme="light"] {
     color-scheme: light;
-    --bg: #F3F2EE;
-    --rail: #ECEAE3;
-    --surface: #FCFCFA;
-    --surface-hover: #F2F0EA;
-    --well: #EAE8E1;
-    --border: #DDDAD1;
-    --border-strong: #C5C1B5;
-    --ink: #181B1F;
-    --ink-2: #4B535D;
-    --ink-3: #636C77;
-    --accent: #1C2026;
-    --accent-ink: #FCFCFA;
+    --bg: #edf4f2;
+    --rail: #e4eeeb;
+    --surface: #f9fcfa;
+    --surface-hover: #e9f1ee;
+    --well: #eaf2ef;
+    --border: #ccdcd7;
+    --border-strong: #8fa9a3;
+    --ink: #172d2c;
+    --ink-2: #3d5555;
+    --ink-3: #526b6c;
+    --accent: #17644e;
+    --accent-ink: #f5fff9;
+    --accent-soft: #dceee6;
+    --chart: #dceee7;
     --crit: #B93529;
     --crit-bg: rgba(185, 53, 41, 0.10);
     --high: #9E620B;
@@ -84,8 +89,8 @@
   html, body {
     margin: 0; padding: 0; min-height: 100%;
     background: var(--bg); color: var(--ink);
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    font-size: 13px; line-height: 1.48;
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    font-size: 14px; line-height: 1.48;
     -webkit-font-smoothing: antialiased;
   }
   button, input, select, textarea { font: inherit; color: inherit; }
@@ -526,9 +531,32 @@
   [aria-hidden="true"].backdrop:not(#mobileScrim) { visibility: hidden; }
   #mobileScrim { z-index: 29; }
   :focus-visible { outline: 2px solid var(--med); outline-offset: 2px; }
-  .gate { display: grid; min-height: 100dvh; place-items: center; padding: 20px; }
-  .gate section { width: min(100%, 460px); }
-  .gate h1 { margin: 0; font-size: 28px; }
+  .gate { min-height: 100dvh; background: radial-gradient(ellipse at 20% 56%, var(--chart), var(--bg) 63%); }
+  .gate-nav, .gate-grid { width: min(1120px, calc(100% - 64px)); margin-inline: auto; }
+  .gate-nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
+  .gate-nav .brand { color: var(--ink); text-decoration: none; font-size: 22px; font-weight: 750; letter-spacing: -.045em; }
+  .gate-nav a:last-child { color: var(--ink-2); text-underline-offset: 4px; }
+  .gate-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 440px); grid-template-areas: "art form"; align-items: center; gap: clamp(28px, 6vw, 92px); min-height: calc(100dvh - 72px); padding-block: 30px 66px; }
+  .gate-visual { grid-area: art; }
+  .gate-visual h2 { font-size: clamp(2.75rem, 5.2vw, 5.2rem); line-height: .94; letter-spacing: -.065em; margin: 0; max-width: 12ch; text-wrap: balance; }
+  .gate-visual h2 span { color: var(--accent); }
+  .gate-visual p { margin: 18px 0; max-width: 42ch; color: var(--ink-2); }
+  .gate-visual svg { width: 100%; max-width: 445px; height: auto; }
+  .gate-card { grid-area: form; padding: clamp(22px, 4vw, 36px); box-shadow: var(--shadow); }
+  .gate h1 { margin: 0; font-size: clamp(1.75rem, 3vw, 2.3rem); line-height: 1.06; letter-spacing: -.045em; }
+  .gate-card form { gap: 15px; }
+  .gate-card .field { font-weight: 600; }
+  .gate-card input { min-height: 45px; font-size: 16px; font-weight: 400; }
+  .gate-card form .btn-primary { width: 100%; min-height: 45px; }
+  .gate-copy { margin: 0 0 5px; color: var(--ink-2); }
+  .gate-message, .gate-card [data-error] { margin: 0; padding: 10px 12px; background: var(--well); border-left: 2px solid var(--accent); overflow-wrap: anywhere; }
+  .gate-message.problem, .gate-card [data-error] { border-color: var(--crit); }
+  .gate-actions { padding-top: 5px; justify-content: space-between; }
+  .gate-links { padding-top: 12px; border-top: 1px solid var(--border); gap: 3px 14px; }
+  .gate-link { border: 0; background: none; color: var(--accent); min-height: 32px; padding: 0; text-decoration: underline; text-underline-offset: 4px; text-align: left; }
+  .gate-link:hover { color: var(--ink); }
+  .password-control { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .password-control .btn { height: auto; min-width: 58px; }
   .stack { display: grid; gap: 12px; }
   .field { display: grid; gap: 5px; min-width: 0; }
   .field :is(input, textarea, select) { width: 100%; }
@@ -541,6 +569,7 @@
   .live-table td { overflow-wrap: anywhere; }
   .live-table td:first-child { min-width: 140px; }
   .live-table tr:last-child td { border-bottom: 0; }
+  .live-table tbody tr:hover, .live-table tbody tr:focus-within { background: var(--surface-hover); }
   .text-link { background: none; border: 0; padding: 0; color: var(--ink); text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
   .notice { padding: 14px 16px; margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
   .problem { color: var(--crit); }
@@ -550,7 +579,60 @@
   .detail-list { display:grid; grid-template-columns: minmax(88px, auto) minmax(0, 1fr); gap: 8px 12px; }
   .detail-list dt { color: var(--ink-2); }
   .detail-list dd { margin:0; overflow-wrap:anywhere; }
-  .topbar { flex-wrap:wrap; height:auto; min-height:52px; }
+  .brand-mark { background: var(--accent-soft); color: var(--accent); width: 29px; height: 29px; }
+  .brand-mark svg { width: 21px; height: 21px; }
+  .brand-name { font-size: 17px; letter-spacing: -.045em; }
+  .sb-top { height: 62px; }
+  .sb-ws { padding-block: 12px; }
+  .nav { gap: 1px; padding-block: 6px 10px; }
+  .nav-item { min-height: 30px; font-size: 14px; }
+  .nav-item.active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+  .nav-group { padding-block: 8px 3px; margin-top: 2px; }
+  .topbar { flex-wrap:wrap; height:auto; min-height:62px; background: var(--rail); padding: 8px 22px; }
+  .topbar-title { font-size: 19px; }
+  .btn, .icon-btn, .select, .input { min-height: 34px; font-size: 14px; }
+  .icon-btn { min-width: 34px; }
+  .segmented button { min-height: 28px; font-size: 13px; }
+  .page-pad { padding: 24px 26px 36px; max-width: 1580px; gap: 18px; }
+  .panel-head { padding: 14px 18px; }
+  .panel-head h2 { font-size: 16px; }
+  .overview-lead { gap: 0; grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr); }
+  .overview-lead .posture-hero { min-height: 164px; justify-content: center; padding: 22px; background: linear-gradient(118deg, var(--accent-soft), var(--surface)); }
+  .overview-lead .posture-title { font-size: clamp(1.55rem, 3vw, 2.4rem); line-height: 1.04; max-width: 24ch; }
+  .overview-lead .focus-card { padding: 22px; }
+  .overview-lead .focus-card h2 { margin: 0 0 6px; font-size: 16px; }
+  .overview-lead .focus-card p { margin: 0; }
+  .overview-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .overview-metrics div { padding: 14px 18px; min-width: 0; }
+  .overview-metrics div + div { border-left: 1px solid var(--border); }
+  .overview-metrics dt { color: var(--ink-2); }
+  .overview-metrics dd { margin: 2px 0 0; }
+  .overview-metrics .m-val { font-size: 25px; }
+  .chart-box { padding: 16px 18px; }
+  .chart-empty { display: grid; align-content: center; justify-items: start; min-height: 169px; padding: 20px; background: linear-gradient(90deg, var(--chart), transparent 88%); border-block: 1px solid var(--border); }
+  .chart-empty p { margin: 4px 0 0; color: var(--ink-2); }
+  .chart-empty svg { width: 26px; height: 26px; margin-bottom: 8px; color: var(--accent); }
+  .chart-key { color: var(--ink-2); margin-block: 10px; }
+  .chart-key span { display: inline-flex; gap: 6px; align-items: center; }
+  .chart-key span::before { content: ""; width: 12px; height: 2px; background: var(--accent); }
+  .chart-key .key-severe::before { background: var(--crit); }
+  .chart-key small { font-size: inherit; }
+  .health-list { display: grid; padding: 0 18px; margin: 0; }
+  .health-list div { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; }
+  .health-list div + div { border-top: 1px solid var(--border); }
+  .health-list dt { color: var(--ink-2); }
+  .health-list dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+  .health-list .status-pill { font-size: 13px; white-space: normal; text-transform: none; }
+  .input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 2px solid var(--med); outline-offset: 1px; }
+  @container workspace (max-width: 800px) {
+    .overview-lead { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .gate-nav, .gate-grid { width: calc(100% - 32px); }
+    .gate-grid { grid-template-columns: minmax(0, 448px); grid-template-areas: "form"; justify-content: center; align-content: start; min-height: 0; padding-block: 22px 42px; }
+    .gate-visual { display: none; }
+    .gate-card { padding: 22px; }
+  }
   @media (max-width: 700px) {
     .topbar { padding: 8px 12px; gap: 6px; }
     .topbar .spacer { display: none; }
@@ -561,6 +643,13 @@
     .page-pad { padding: 12px; }
     .metric-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .focus-card { border-left: 0; border-top: 1px solid var(--border); }
+    .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .overview-metrics div:nth-child(3) { border-left: 0; }
+    .overview-metrics div:nth-child(n+3) { border-top: 1px solid var(--border); }
+    .overview-lead .posture-hero, .overview-lead .focus-card { padding: 17px; }
+    .overview-lead .posture-hero { min-height: 0; }
+    .chart-box { padding: 12px; }
+    .chart-svg text { font-size: 23px; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
@@ -569,19 +658,35 @@
 </head>
 <body>
 <main id="gate" class="gate">
-  <section class="panel panel-body stack" aria-labelledby="gateTitle">
-    <h1 id="gateTitle">Ternline</h1>
-    <div id="gateBody" class="stack" aria-busy="true">Checking your session…</div>
-  </section>
+  <div class="gate-nav">
+    <a class="brand" href="/" aria-label="Ternline home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15h5l4-8 3.5 10 2.5-5h4"/><path d="M3 20h18" opacity=".4"/></svg></span>Ternline</a>
+    <a href="/docs">Documentation</a>
+  </div>
+  <div class="gate-grid">
+    <section class="panel gate-card stack" aria-labelledby="gateTitle">
+      <h1 id="gateTitle" tabindex="-1">Sign in to Ternline</h1>
+      <div id="gateBody" class="stack" aria-busy="true">Checking your session…</div>
+    </section>
+    <aside class="gate-visual" aria-labelledby="gateVisualTitle">
+      <h2 id="gateVisualTitle">Follow the <span>evidence.</span></h2>
+      <p>Review telemetry, investigate findings, and verify response actions in your workspace.</p>
+      <svg viewBox="0 0 440 117" fill="none" aria-hidden="true">
+        <path d="M0 20h130l70 39h60l72-39h108M0 98h130l70-39h60l72 39h108" stroke="var(--border-strong)"/>
+        <path d="M0 59h146l28-9 24 9h20l12-21 18 41 17-30 13 10h162" stroke="var(--accent)" stroke-width="1.7"/>
+        <circle cx="237" cy="59" r="34" stroke="var(--accent)" opacity=".3"/>
+        <circle cx="237" cy="59" r="48" stroke="var(--accent)" opacity=".13"/>
+      </svg>
+    </aside>
+  </div>
 </main>
 <div class="app" id="appShell" hidden>
   <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
     <div class="sb-top">
       <div class="brand">
-        <div class="brand-mark">T</div>
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15h5l4-8 3.5 10 2.5-5h4"/><path d="M3 20h18" opacity=".4"/></svg></div>
         <span class="brand-name sb-hide">Ternline</span>
       </div>
-      <button class="icon-btn" id="collapseBtn" title="Toggle sidebar ([)" aria-label="Toggle sidebar">
+      <button class="icon-btn" id="collapseBtn" title="Toggle sidebar" aria-label="Toggle sidebar">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
       </button>
     </div>
@@ -694,7 +799,7 @@
       </div>
       <button class="btn" id="liveBtn" title="Toggle periodic refresh">
         <span class="dot" id="liveDot"></span>
-        <span id="liveLabel">Polling off</span>
+        <span id="liveLabel">Auto-refresh off</span>
       </button>
       <button class="icon-btn" id="activityBtn" title="Activity feed" aria-label="Activity">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -832,7 +937,7 @@
     html.dataset.theme = localStorage.getItem('ternline.theme') === 'light' ? 'light' : 'dark';
     html.dataset.density = localStorage.getItem('ternline.density') === 'compact' ? 'compact' : 'comfortable';
     $('#themeBtn').textContent = html.dataset.theme === 'dark' ? '☼' : '☾';
-    $('#themeColorMeta').content = html.dataset.theme === 'dark' ? '#101215' : '#f5f6f8';
+    $('#themeColorMeta').content = html.dataset.theme === 'dark' ? '#0b1417' : '#edf4f2';
   }
   function toggleTheme() {
     localStorage.setItem('ternline.theme', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
@@ -879,22 +984,30 @@
   }
   function gate(mode = 'login', message = '', bad = false) {
     const email = () => field('email', 'Email', 'type="email" autocomplete="email" required');
-    const pass = (name, title, existing = false) => field(name,title,`type="password" autocomplete="${existing ? 'current-password' : 'new-password'}" ${existing ? '' : 'minlength="8" maxlength="128"'} required`);
+    const pass = (name, title, existing = false) => `<div class="field"><label for="gatePassword">${title}</label><div class="password-control">
+      <input class="input" id="gatePassword" name="${name}" type="password" autocomplete="${existing ? 'current-password' : 'new-password'}" ${existing ? '' : 'minlength="8" maxlength="128"'} required>
+      <button class="btn" type="button" data-action="passwordVisibility" aria-controls="gatePassword" aria-label="Show password">Show</button>
+    </div></div>`;
     const forms = {
-      login: [email()+pass('password','Password',true), 'Sign in'],
-      register: [field('full_name','Full name','maxlength="128" autocomplete="name"')+field('tenant_name','Workspace name','maxlength="128"')+email()+pass('password','Password'), 'Create account'],
-      forgot: [email(), 'Send reset link'],
-      resend: [email(), 'Resend verification'],
-      key: [field('key','Scoped API key','type="password" required autocomplete="off"'), 'Connect with key'],
-      verify: [field('verification_token','Verification token','required minlength="16" autocomplete="off"'), 'Verify email'],
-      reset: [(linkToken ? '' : field('reset_token','Reset token','required minlength="16" autocomplete="off"'))+pass('new_password','New password'), 'Reset password'],
+      login: ['Sign in to Ternline','Use your operator account to open the security console.',email()+pass('password','Password',true), 'Sign in'],
+      register: ['Create your account','Set up a workspace for your applications and verify your email to get started.',field('full_name','Full name','maxlength="128" autocomplete="name"')+field('tenant_name','Workspace name','maxlength="128"')+email()+pass('password','Password'), 'Create account'],
+      forgot: ['Reset your password','Enter the email associated with your operator account.',email(), 'Send reset link'],
+      resend: ['Request a verification email','Enter the email address you used to create your account.',email(), 'Resend verification'],
+      key: ['Connect with an API key','This session uses the permissions attached to your key.',field('key','Scoped API key','type="password" required autocomplete="off"'), 'Connect with key'],
+      verify: ['Verify your email','Use the link in your verification email or enter its token here.',field('verification_token','Verification token','required minlength="16" autocomplete="off"'), 'Verify email'],
+      reset: ['Choose a new password','Enter a new password for your operator account.',(linkToken ? '' : field('reset_token','Reset token','required minlength="16" autocomplete="off"'))+pass('new_password','New password'), 'Reset password'],
     };
+    const gateLink = (id,title) => `<button type="button" class="gate-link" data-action="gate" data-value="${id}">${title}</button>`;
+    const [heading, description, fields, submitLabel] = forms[mode];
     $('#gate').hidden = false;
     $('#appShell').hidden = true;
+    $('#gateTitle').textContent = heading;
     const body = $('#gateBody');
     body.removeAttribute('aria-busy');
-    body.innerHTML = `<p class="muted">Security intelligence console</p>${message ? `<p class="${bad ? 'problem' : 'muted'}" role="${bad ? 'alert' : 'status'}">${esc(message)}</p>` : ''}` +
-      form(mode, ...forms[mode]) + `<div class="actions">${(mode === 'login' ? [['register','Create account'],['forgot','Forgot password?'],['resend','Resend verification'],['verify','Enter verification token'],['key','Use an API key']] : [['login','Back to sign in']]).map(([id,title]) => button(title, 'gate', id)).join('')}</div>`;
+    body.innerHTML = `<p class="gate-copy">${description}</p>${message ? `<p class="gate-message ${bad ? 'problem' : ''}" role="${bad ? 'alert' : 'status'}">${esc(message)}</p>` : ''}` +
+      form(mode, fields, submitLabel) +
+      (mode === 'login' ? `<div class="actions gate-actions">${gateLink('forgot','Forgot password?')}${gateLink('register','Create account')}</div>` : '') +
+      `<div class="actions gate-links">${(mode === 'login' ? [['key','Use an API key'],['verify','Verify email']] : mode === 'verify' ? [['login','Back to sign in'],['resend','Resend verification']] : [['login','Back to sign in']]).map(([id,title]) => gateLink(id,title)).join('')}</div>`;
   }
   function signOut(message = '') {
     ++sessionSeq; ++viewSeq; ++detailSeq;
@@ -933,7 +1046,7 @@
     $('#rangeGroup').hidden = view !== 'overview';
     $('#liveBtn').hidden = !['overview','events'].includes(view);
     $('#liveBtn').setAttribute('aria-pressed', String(Boolean(pollTimer)));
-    $('#liveLabel').textContent = pollTimer ? 'Polling on' : 'Polling off';
+    $('#liveLabel').textContent = pollTimer ? 'Auto-refresh on' : 'Auto-refresh off';
     $('#liveDot').classList.toggle('dot-ok', Boolean(pollTimer));
     const name = profile.user?.full_name || profile.principal || 'Operator';
     $('#opName').textContent = name;
@@ -982,23 +1095,29 @@
     }, 15000);
     chrome();
   }
-  const metrics = items => `<div class="metric-rail">${items.map(([name,val]) => `<div><div class="m-label">${esc(name)}</div><div class="m-val">${number(val)}</div></div>`).join('')}</div>`;
+  const metrics = items => `<dl class="overview-metrics panel" aria-label="Workspace totals" style="margin:0">${items.map(([name,val]) => `<div><dt>${esc(name)}</dt><dd class="m-val">${number(val)}</dd></div>`).join('')}</dl>`;
+  const healthRows = items => `<dl class="health-list">${items.map(([key, value, status])=>`<div><dt>${esc(key)}</dt><dd>${status ? pill(value) : esc(value)}</dd></div>`).join('')}</dl>`;
   function chart(report) {
-    if (!report?.total_events) return empty('No telemetry was recorded in this time range.');
+    if (!report?.total_events) return `<div class="chart-box"><div class="chart-empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 10h5l3-6 4 11 3-5h3M3 20h18"/></svg>
+      <strong>No telemetry was recorded in this time range.</strong><p>Change the range, or check which applications are sending events.</p>
+      </div></div>`;
     const series = report.timeline, max = Math.max(1,...series.map(p => p.event_count));
     const x = i => 42 + (i * 564 / Math.max(1,series.length-1));
     const y = val => 132 - (val / max) * 111;
     const points = key => series.map((p,i) => `${x(i)},${y(p[key])}`).join(' ');
     const formatTick = new Intl.DateTimeFormat(undefined,report.window_hours > 24 ? {month:'short',day:'numeric'} : {hour:'numeric',minute:'2-digit'});
     const ticks = [0,Math.floor((series.length-1)/2),series.length-1].map((i,pos)=>
-      `<text x="${x(i)}" y="155" text-anchor="${['start','middle','end'][pos]}" fill="var(--ink-2)" font-size="15">${esc(formatTick.format(new Date(series[i].interval_start)))}</text>`).join('');
+      `<text x="${x(i)}" y="155" text-anchor="${['start','middle','end'][pos]}" fill="var(--ink-2)" font-size="17">${esc(formatTick.format(new Date(series[i].interval_start)))}</text>`).join('');
     return `<div class="chart-box"><svg class="chart-svg" viewBox="0 0 630 162" role="img" aria-label="${esc(`${number(report.total_events)} telemetry events; peak ${max} events per interval`)}">
-      <path d="M42 21H606 M42 76.5H606 M42 132H606" stroke="var(--border-strong)" fill="none"/>
-      <text x="3" y="25" fill="var(--ink-2)" font-size="13">${esc(number(max))}</text><text x="16" y="136" fill="var(--ink-2)" font-size="13">0</text>
-      <polyline points="${points('event_count')}" stroke="var(--med)" stroke-width="2.5" fill="none"/>
-      <polyline points="${points('high_critical_count')}" stroke="var(--crit)" stroke-width="2.5" fill="none"/>
+      <defs><linearGradient id="signalFill" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".24"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".02"/></linearGradient></defs>
+      <path d="M42 21H606 M42 76.5H606 M42 132H606" stroke="var(--border)" fill="none"/>
+      <text x="36" y="25" text-anchor="end" fill="var(--ink-2)" font-size="17">${esc(new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:0}).format(max))}</text><text x="36" y="136" text-anchor="end" fill="var(--ink-2)" font-size="17">0</text>
+      <polygon points="${x(0)},132 ${points('event_count')} ${x(series.length-1)},132" fill="url(#signalFill)"/>
+      <polyline points="${points('event_count')}" stroke="var(--accent)" stroke-width="2.5" fill="none"/>
+      <polyline points="${points('high_critical_count')}" stroke="var(--crit)" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
       ${ticks}
-    </svg><div class="actions"><span style="color:var(--med)">Events</span><span style="color:var(--crit)">High / critical events</span><span class="muted">${esc(report.interval_minutes)} min intervals</span></div>
+    </svg><div class="actions chart-key"><span>Events</span><span class="key-severe">High / critical</span><small>${esc(report.interval_minutes)} min intervals</small></div>
     <details><summary>Timeline data</summary>${table(['Interval start','Events','High / critical'],series.map(p=>[esc(date(p.interval_start)),number(p.event_count),number(p.high_critical_count)]))}</details></div>`;
   }
   const findingRows = rows => table(['Finding','Severity','Status','Detector','Created'],rows.map(f => [link(f.title,'finding',f.finding_id),pill(f.severity),pill(f.status),esc(f.detector_id),esc(date(f.created_at))]), 'No findings match.');
@@ -1008,17 +1127,16 @@
     if (o.status === 'rejected') throw o.reason;
     const d = o.value, posture = d.security_posture, health = d.pipeline_health;
     const focus = d.recent_findings.find(f=>f.status === 'open');
-    const condition = posture.open_findings ? `${number(posture.open_findings)} open security findings` : 'No open security findings';
-    const breakdown = Object.entries(posture.by_severity).filter(([,count])=>count);
-    return `<section class="panel posture-band"><div class="posture-hero">
-      <div><h2 class="posture-title">${esc(condition)}</h2><div class="muted">Workspace totals · Updated ${esc(date(d.timestamp))}</div></div>
-      ${breakdown.length ? `<div class="stack"><div class="sev-bar" aria-hidden="true">${breakdown.map(([key,count])=>`<span style="flex:${Number(count)};background:var(${({critical:'--crit',high:'--high',medium:'--med',low:'--ok'})[key] || '--ink-3'})"></span>`).join('')}</div><div class="actions">${breakdown.map(([key,count])=>pill(key)+`<span>${number(count)}</span>`).join(' ')}</div></div>` : ''}
-      ${metrics([['Events ingested',health.total_events_ingested],['Findings',posture.total_findings],['Investigations',d.investigations.total_investigations],['Active rules',d.rules.active_count]])}
-      </div><div class="focus-card"><div><h2 class="posture-title">Triage focus</h2>${focus ? `${link(focus.title,'finding',focus.finding_id)} ${pill(focus.severity)}` : '<div class="muted">No open finding in the recent feed.</div>'}</div>
+    const open = posture.open_findings;
+    const condition = open ? `${number(open)} open security ${open === 1 ? 'finding' : 'findings'}` : 'No open security findings';
+    return `<section class="panel posture-band overview-lead" aria-label="Workspace security posture"><div class="posture-hero">
+      <div><h2 class="posture-title">${esc(condition)}</h2><div class="muted">Updated ${esc(date(d.timestamp))}</div></div>
+      </div><div class="focus-card"><div><h2>Triage focus</h2>${focus ? `${link(focus.title,'finding',focus.finding_id)} ${pill(focus.severity)}` : '<p class="muted">The recent feed has no open findings. The queue shows findings across the workspace.</p>'}</div>
       <div class="actions">${button('Open triage queue','go','incidents')}</div></div></section>
+      ${metrics([['Events ingested',health.total_events_ingested],['Findings',posture.total_findings],['Investigations',d.investigations.total_investigations],['Active rules',d.rules.active_count]])}
       <div class="ov-grid">${panel('Signal timeline',t.status === 'fulfilled' ? chart(t.value)+(t.value.anomaly_detected ? stmt(t.value.anomaly_reason) : '') : stmt(errorText(t.reason),'problem'),`<span class="muted">${range === 168 ? '7 days' : `${range} hours`}</span>`)}
-      ${panel('Pipeline health',`<div class="panel-body">${pairs([['PostgreSQL',health.database_status],['Redis',health.redis_status],['Fast Track',health.fast_track_engine_status],['Events in the last hour',number(health.recent_events_1h)],['Investigator',d.investigations.provider_status],['Database latency',health.database_latency_ms == null ? 'Not available' : `${health.database_latency_ms} ms`]])}</div>`)}</div>
-      ${panel('Recent findings',findingRows(d.recent_findings),button('View findings','go','incidents'))}`;
+      ${panel('Pipeline health',healthRows([['PostgreSQL',health.database_status,true],['Redis',health.redis_status,true],['Fast Track',health.fast_track_engine_status,true],['Investigator',d.investigations.provider_status,true],['Events in the last hour',number(health.recent_events_1h)],['Database latency',health.database_latency_ms == null ? 'Not available' : `${health.database_latency_ms} ms`]]))}</div>
+      ${panel('Recent findings',d.recent_findings.length ? findingRows(d.recent_findings) : empty('No recent findings to display.'),button('View findings','go','incidents'))}`;
   }
   async function events() {
     const query = {...filters, app_id:appId,...pagination()};
@@ -1513,7 +1631,17 @@
     if (event.target === activeOverlay) { closeOverlay(); return; }
     if (event.target.id === 'mobileScrim') { mobile(false); $('#mobileMenuBtn').focus(); return; }
     if (!el) return;
-    if (el.dataset.action === 'gate') { linkToken = ''; normalizeCallback(); gate(el.dataset.value); return; }
+    if (el.dataset.action === 'gate') {
+      linkToken = ''; normalizeCallback(); gate(el.dataset.value); $('#gateTitle').focus(); return;
+    }
+    if (el.dataset.action === 'passwordVisibility') {
+      const input = $('#gatePassword');
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      el.textContent = show ? 'Hide' : 'Show';
+      el.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      return;
+    }
     if (!profile || switching) return;
     if (el.dataset.view || el.dataset.goto) { go(el.dataset.view || el.dataset.goto); return; }
     if (el.dataset.detail) { go(detailView[el.dataset.detail],el.dataset.detail,el.dataset.id); return; }
