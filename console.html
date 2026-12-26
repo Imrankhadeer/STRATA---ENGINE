@@ -6268,7 +6268,7 @@ initSidebarTooltips();
             if (data.tenant_id) {
               currentTenant = data.tenant_id;
               const td = $('#tenantDisplay');
-              if (td) td.textContent = formatTenantDisplay(data.tenant_id);
+              if (td) td.textContent = currentTenant;
             }
           } else {
             cache[k] = unwrap(data, [k, 'items', 'results', 'data', 'events']);
