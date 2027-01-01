@@ -97,7 +97,7 @@ class ThreatIntelRegistry:
             query = query.filter(ThreatIntelIocModel.is_active == is_active)
 
         return (
-            query.order_by(ThreatIntelIocModel.created_at.desc())
+            query.order_by(ThreatIntelIocModel.created_at.desc(), ThreatIntelIocModel.ioc_id.desc())
             .offset(offset)
             .limit(limit)
             .all()

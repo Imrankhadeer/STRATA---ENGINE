@@ -11,16 +11,15 @@ Provides:
 
 import datetime
 import logging
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
 from backend.core.auth import (
     AuthContext,
     Permission,
-    get_current_auth,
     require_permission,
 )
 from backend.db.session import get_db
@@ -552,7 +551,7 @@ async def rollback_rule(
 async def get_rule_history(
     rule_id: str,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
 ):
     """
     Returns the complete version lineage and lifecycle audit history for a rule.
@@ -581,7 +580,9 @@ async def get_rule_history(
 async def list_rules(
     status_filter: str | None = None,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """
     Lists rules belonging to the authenticated tenant.
@@ -590,7 +591,10 @@ async def list_rules(
     if status_filter:
         query = query.filter(DeclarativeRuleModel.status == status_filter)
 
-    rules = query.order_by(DeclarativeRuleModel.created_at.desc()).all()
+    rules = (
+        query.order_by(DeclarativeRuleModel.created_at.desc(), DeclarativeRuleModel.rule_id.desc())
+        .offset(offset).limit(limit).all()
+    )
     return [
         DeclarativeRule(
             rule_id=r.rule_id,
@@ -613,7 +617,7 @@ async def list_rules(
 async def get_rule(
     rule_id: str,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
 ):
     """
     Retrieves a single rule by ID.

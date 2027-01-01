@@ -172,7 +172,7 @@ def switch_workspace(
     Verifies that caller is an authorized member of the target workspace in PostgreSQL,
     then issues a newly scoped JWT with permissions bound to their role in that workspace.
     """
-    if not auth.operator_principal:
+    if not auth.is_human or not auth.operator_principal:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Workspace context switching requires an active operator session.",

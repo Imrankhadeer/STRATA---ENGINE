@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from backend.config import settings
 from backend.db.session import get_db
-from backend.models import ApiKey, Tenant, UserModel
+from backend.models import ApiKey, Tenant, UserModel, WorkspaceMemberModel
 from backend.ops.bus import ops_bus
 
 security_bearer = HTTPBearer(auto_error=False)
@@ -246,7 +246,7 @@ class AuthContext:
         return permission in self.permissions
 
 
-def _validate_human_session(payload: dict, db: Session) -> None:
+def _validate_human_session(payload: dict, db: Session) -> str | None:
     if not payload.get("is_human"):
         return
     user = db.query(UserModel).filter(
@@ -268,6 +268,14 @@ def _validate_human_session(payload: dict, db: Session) -> None:
             detail="Operator session has been revoked.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if payload.get("auth_version") is not None:
+        membership = db.query(WorkspaceMemberModel).filter_by(
+            user_id=user.id, tenant_id=payload["tenant_id"]
+        ).first()
+        if not membership:
+            raise HTTPException(status_code=403, detail="Workspace membership is no longer active.")
+        return membership.role
+    return None
 
 
 def get_current_auth(
@@ -296,7 +304,7 @@ def get_current_auth(
     # 1. Direct Operator JWT Bearer Token (Authorization: Bearer <jwt>)
     if raw_token.count(".") == 2 and (raw_token.startswith("ey") or "eyJ" in raw_token):
         payload = verify_operator_token(raw_token)
-        _validate_human_session(payload, db)
+        current_role = _validate_human_session(payload, db)
         tenant = db.query(Tenant).filter(Tenant.id == payload["tenant_id"], Tenant.is_active == True).first()
         if not tenant:
             raise HTTPException(
@@ -304,6 +312,8 @@ def get_current_auth(
                 detail="Tenant is inactive or does not exist",
             )
         perms = set(payload.get("scopes", []))
+        if current_role is not None:
+            perms.intersection_update(get_role_permissions(current_role))
         return AuthContext(
             tenant_id=payload["tenant_id"],
             app_id=payload.get("app_id", "operator-console"),
@@ -312,7 +322,7 @@ def get_current_auth(
             is_human=bool(payload.get("is_human", False)),
             permissions=perms,
             auth_type="jwt",
-            role=payload.get("role", "owner" if Permission.ADMIN in perms else "viewer"),
+            role=current_role or payload.get("role", "owner" if Permission.ADMIN in perms else "viewer"),
         )
 
     # 2. API Key Authentication (Authorization: Bearer <raw_api_key>)
@@ -380,10 +390,13 @@ def get_current_auth(
             if token_str.lower().startswith("bearer "):
                 token_str = token_str[7:].strip()
             op_payload = verify_operator_token(token_str, expected_tenant_id=api_key_record.tenant_id)
-            _validate_human_session(op_payload, db)
+            current_role = _validate_human_session(op_payload, db)
             operator_principal = op_payload.get("sub")
             is_human = bool(op_payload.get("is_human", False))
-            key_permissions.update(op_payload.get("scopes", []))
+            operator_permissions = set(op_payload.get("scopes", []))
+            if current_role is not None:
+                operator_permissions.intersection_update(get_role_permissions(current_role))
+            key_permissions.update(operator_permissions)
 
     return AuthContext(
         tenant_id=api_key_record.tenant_id,

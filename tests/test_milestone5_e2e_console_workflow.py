@@ -25,11 +25,11 @@ def test_full_console_lifecycle_e2e(client, auth_headers):
     # 1. UI Navigation checks
     root_resp = client.get("/")
     assert root_resp.status_code == 200
-    assert "TERNLINE" in root_resp.text
+    assert "ternline" in root_resp.text.lower()
 
     console_resp = client.get("/console")
     assert console_resp.status_code == 200
-    assert "TERNLINE CONTROL ROOM" in console_resp.text
+    assert "Sign in to Ternline" in console_resp.text
 
     active_headers = auth_headers
 

@@ -19,6 +19,14 @@ from backend.models import ApiKey, Tenant
 from tests.conftest import TEST_TENANT_ID
 
 
+def _ingest_heartbeat(client, raw_key, app_id):
+    return client.post(
+        "/v1/events",
+        headers={"Authorization": f"Bearer {raw_key}"},
+        json={"app_id": app_id, "service_id": app_id, "event_type": "test.heartbeat"},
+    )
+
+
 def test_unauthenticated_keys_access_rejected(client):
     res = client.get("/api/v1/keys")
     assert res.status_code == 401
@@ -44,9 +52,11 @@ def test_create_and_use_api_key(client, auth_headers):
     assert data["key_prefix"] == new_raw_key[:12]
     assert data["expires_at"] is not None
 
-    # 2. Use newly created key to authenticate an API request
+    # 2. The default key can ingest, but cannot enumerate workspace credentials.
     new_auth_header = {"Authorization": f"Bearer {new_raw_key}"}
-    res_list = client.get("/api/v1/keys", headers=new_auth_header)
+    assert _ingest_heartbeat(client, new_raw_key, "billing-service").status_code == 202
+    assert client.get("/api/v1/keys", headers=new_auth_header).status_code == 403
+    res_list = client.get("/api/v1/keys", headers=auth_headers)
     assert res_list.status_code == 200
     keys_list = res_list.json()
 
@@ -68,8 +78,7 @@ def test_rotate_api_key(client, auth_headers):
     old_key_id = old_key_data["key_id"]
 
     # Verify initial key works
-    res_check = client.get("/api/v1/keys", headers={"Authorization": f"Bearer {old_raw_key}"})
-    assert res_check.status_code == 200
+    assert _ingest_heartbeat(client, old_raw_key, "shipping-api").status_code == 202
 
     # 2. Rotate the key
     rot_res = client.post(f"/api/v1/keys/{old_key_id}/rotate", headers=auth_headers)
@@ -83,12 +92,11 @@ def test_rotate_api_key(client, auth_headers):
     assert new_raw_key != old_raw_key
 
     # 3. Old key is immediately rejected with 401
-    res_old = client.get("/api/v1/keys", headers={"Authorization": f"Bearer {old_raw_key}"})
+    res_old = _ingest_heartbeat(client, old_raw_key, "shipping-api")
     assert res_old.status_code == 401
 
     # 4. New key works seamlessly
-    res_new = client.get("/api/v1/keys", headers={"Authorization": f"Bearer {new_raw_key}"})
-    assert res_new.status_code == 200
+    assert _ingest_heartbeat(client, new_raw_key, "shipping-api").status_code == 202
 
 
 def test_revoke_api_key(client, auth_headers):

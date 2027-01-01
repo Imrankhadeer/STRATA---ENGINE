@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.core.auth import AuthContext, get_current_auth
+from backend.core.auth import AuthContext, Permission, require_permission
 from backend.db.session import get_db
 from backend.models import InvestigationReport, SecurityFinding
 
@@ -49,7 +49,7 @@ async def list_findings(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
 ):
     """
     Lists security findings for the authenticated tenant.
@@ -62,7 +62,10 @@ async def list_findings(
     if severity_filter:
         query = query.filter(SecurityFinding.severity == severity_filter.lower())
 
-    findings = query.order_by(SecurityFinding.created_at.desc()).offset(offset).limit(limit).all()
+    findings = (
+        query.order_by(SecurityFinding.created_at.desc(), SecurityFinding.finding_id.desc())
+        .offset(offset).limit(limit).all()
+    )
 
     results = []
     for f in findings:
@@ -91,7 +94,7 @@ async def list_findings(
 async def get_finding(
     finding_id: str,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
 ):
     """
     Retrieves full details and evidence for a specific finding.
@@ -153,7 +156,7 @@ async def submit_finding_feedback(
     finding_id: str,
     payload: FindingFeedbackRequest,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Records human-in-the-loop analyst feedback on a finding (resolved, false positive, reopened).

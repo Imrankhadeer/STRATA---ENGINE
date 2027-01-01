@@ -3,219 +3,249 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#171613">
-  <meta name="description" content="Ternline connects security signals across services so teams can investigate with evidence and validate reusable detections.">
-  <title>Ternline | Follow the signal</title>
+  <meta name="theme-color" content="#14161a">
+  <meta name="description" content="Connect security events across services, investigate with evidence, and validate detections in Ternline.">
+  <title>Ternline | Security intelligence</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <style>
     :root {
       color-scheme: dark;
-      --bg: #171613;
-      --surface: #211f1a;
-      --ink: #f4eee1;
-      --muted: #c8beab;
-      --line: #494238;
-      --accent: #f1c36a;
-      --accent-ink: #261907;
-      --measure: 1120px;
-      --body: 1rem;
+      --bg: #14161a;
+      --rail: #181b20;
+      --surface: #1e2128;
+      --well: #121418;
+      --line: #343a46;
+      --ink: #f3f5f8;
+      --muted: #a3acb9;
+      --accent: #58b8ff;
+      --glow: rgb(56 189 248 / 14%);
+      --action: #1f63d5;
+      --radius: 12px;
       --small: .875rem;
-      --heading: clamp(1.625rem, 3vw, 2.75rem);
+      --body: 1rem;
+      --heading: clamp(1.75rem, 4vw, 2.75rem);
+      --ease: cubic-bezier(.22, 1, .36, 1);
       font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
       background: var(--bg);
       color: var(--ink);
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-size: var(--body); line-height: 1.6; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-size: var(--body); line-height: 1.55; }
     h1, h2, h3, p, figure { margin: 0; }
-    h1, h2, h3 { line-height: 1.06; letter-spacing: -.04em; }
+    h1, h2 { line-height: 1.08; letter-spacing: -.045em; text-wrap: balance; }
     h2 { font-size: var(--heading); }
-    p { max-width: 61ch; }
-    a { color: inherit; text-underline-offset: .24em; }
+    h3 { font-size: var(--body); line-height: 1.3; }
+    p { max-width: 60ch; }
+    a { color: inherit; text-underline-offset: .25em; }
+    a:hover { color: var(--accent); }
     button { color: inherit; font: inherit; }
-    a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
     svg { display: block; }
-    .wrap { width: min(var(--measure), calc(100% - 72px)); margin-inline: auto; }
-    .skip { position: fixed; top: .75rem; left: .75rem; z-index: 3; padding: .6rem 1rem; background: var(--accent); color: var(--accent-ink); transform: translateY(-200%); }
+    .wrap { width: min(1120px, calc(100% - 64px)); margin-inline: auto; }
+    .skip { position: fixed; top: 12px; left: 12px; z-index: 3; padding: 8px 12px; background: var(--surface); transform: translateY(-150%); }
     .skip:focus { transform: translateY(0); }
-    .masthead { position: absolute; top: 0; inset-inline: 0; z-index: 2; }
-    .nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 76px; }
-    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 1.375rem; font-weight: 750; letter-spacing: -.045em; line-height: 1; }
-    .brand svg { color: var(--accent); width: 26px; height: 26px; }
-    .nav-links { display: flex; align-items: center; gap: clamp(14px, 2.4vw, 32px); }
-    .nav-links a { text-decoration: none; color: var(--muted); font-size: var(--small); white-space: nowrap; }
-    .nav-links a:hover, .nav-links .nav-console, footer a:hover { color: var(--accent); }
-    .nav-console { padding-left: 20px; border-left: 1px solid var(--line); font-weight: 650; }
-    .menu { display: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; min-height: 44px; padding: 0 12px; cursor: pointer; }
-    .hero { padding: 129px 0 44px; text-align: center; background: radial-gradient(ellipse at 50% 91%, #2d2415 0%, var(--bg) 69%); }
-    .hero h1 { max-width: 17ch; margin-inline: auto; font-size: clamp(3.25rem, 8.1vw, 7.35rem); line-height: .92; letter-spacing: -.072em; text-wrap: balance; }
-    .hero h1 .accent { color: var(--accent); }
-    .hero p { margin: 24px auto 0; max-width: 58ch; color: var(--muted); text-wrap: balance; }
-    .cta { display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 48px; padding: 0 18px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-weight: 750; text-decoration: none; transition: background-color 160ms ease, transform 160ms ease; }
-    .cta:hover { background: #f9d998; transform: translateY(-2px); }
+    .opening { background: radial-gradient(ellipse at 50% 0%, var(--glow), transparent 72%) top / 100% 780px no-repeat; }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 74px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-size: 1.25rem; font-weight: 750; letter-spacing: -.04em; }
+    .brand-mark { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--line); border-radius: 9px; background: var(--glow); color: var(--accent); }
+    .brand-mark svg { width: 22px; height: 22px; }
+    .nav-links, .footer-links { display: flex; align-items: center; gap: clamp(15px, 2.6vw, 30px); }
+    .nav-links a, .footer-links a { text-decoration: none; color: var(--muted); font-size: var(--small); white-space: nowrap; }
+    .nav-links a:hover, .footer-links a:hover { color: var(--accent); }
+    .nav-links .nav-console { color: var(--ink); font-weight: 650; }
+    .menu { background: var(--rail); border: 1px solid var(--line); border-radius: 8px; min-height: 42px; padding: 0 12px; cursor: pointer; }
+    .hero { padding: clamp(48px, 7vw, 95px) 0 clamp(40px, 7vw, 84px); text-align: center; }
+    .hero h1 { max-width: 17ch; margin-inline: auto; font-size: clamp(2.75rem, 7vw, 6.25rem); line-height: .96; }
+    .hero h1 span { color: var(--accent); }
+    .hero p { margin: 20px auto 0; max-width: 52ch; color: var(--muted); text-wrap: balance; }
+    .cta { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 17px; border-radius: 8px; background: var(--action); color: #fff; font-weight: 700; text-decoration: none; transition: background-color 160ms var(--ease), transform 160ms var(--ease); }
+    .cta:hover { background: #205bbd; color: #fff; transform: translateY(-2px); }
     .hero .cta { margin-top: 25px; }
-    .signal { width: min(860px, 100%); margin: 30px auto 0; }
-    .signal svg { width: 100%; height: auto; }
-    .signal .wire { fill: none; stroke: #8a6e41; stroke-width: 1.5; }
-    .signal .node { fill: #302619; stroke: #c8a267; stroke-width: 1.5; }
-    .signal .trace { fill: none; stroke: var(--accent); stroke-width: 2; }
-    .signal figcaption { margin-top: -5px; color: var(--muted); font-size: var(--small); }
-    .section { padding: 74px 0; border-top: 1px solid var(--line); }
+    .signal { position: relative; overflow: hidden; isolation: isolate; margin: clamp(34px, 5vw, 64px) auto 0; border: 1px solid var(--line); border-radius: var(--radius); background: radial-gradient(var(--line) 1px, transparent 1px) center / 24px 24px, var(--well); box-shadow: 0 18px 48px rgb(0 0 0 / 28%); }
+    .signal-diagram { display: grid; grid-template-columns: 1fr 1.18fr 1fr; align-items: center; gap: 8.5%; position: relative; padding: clamp(34px, 5vw, 64px) 8%; }
+    .signal-lines { position: absolute; width: 100%; height: 100%; inset: 0; z-index: -1; }
+    .signal-lines path { fill: none; stroke: var(--accent); vector-effect: non-scaling-stroke; }
+    .signal-node { display: grid; justify-items: center; gap: 9px; padding: 17px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--rail); }
+    .signal-node svg { width: 23px; height: 23px; color: var(--accent); }
+    .signal-node strong { font-size: var(--body); }
+    .signal-node span { color: var(--muted); font-size: var(--small); }
+    .signal-node.focus { padding-block: 26px; border-color: #367397; background: linear-gradient(155deg, #202f3c, var(--surface) 80%); box-shadow: 0 0 32px rgb(56 189 248 / 12%); }
+    figcaption { padding: 12px 16px; border-top: 1px solid var(--line); background: var(--rail); color: var(--muted); font-size: var(--small); }
+    .section { padding-block: clamp(48px, 7vw, 82px); border-top: 1px solid var(--line); }
     .section p { color: var(--muted); }
-    .intro { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6%; align-items: end; margin-bottom: 34px; }
-    .intro h2 { max-width: 16ch; text-wrap: balance; }
-    .features { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-    .features li { display: grid; grid-template-columns: 40px minmax(0, .8fr) minmax(0, 1.1fr); align-items: baseline; gap: 18px; padding: 23px 0; border-bottom: 1px solid var(--line); }
-    .features svg { width: 21px; height: 21px; align-self: center; color: var(--accent); stroke-width: 1.6; }
-    h3 { font-size: var(--body); font-weight: 720; letter-spacing: -.015em; }
-    .workflow { background: var(--surface); }
-    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; margin: 36px 0 0; padding: 0; border-top: 1px solid #857052; counter-reset: steps; }
-    .steps li { position: relative; counter-increment: steps; padding: 20px 18px 0 0; }
-    .steps li::before { content: counter(steps, decimal-leading-zero); position: relative; display: block; margin-bottom: 10px; font-size: var(--small); color: var(--accent); font-variant-numeric: tabular-nums; }
+    .intro { display: grid; grid-template-columns: 1fr .8fr; align-items: end; gap: 7%; margin-bottom: 36px; }
+    .intro h2 { max-width: 20ch; }
+    .features { padding: 0; margin: 0; list-style: none; }
+    .features li { display: grid; grid-template-columns: 28px 1fr 1.3fr; align-items: start; gap: 16px; padding: 22px 0; border-top: 1px solid var(--line); }
+    .features li:last-child { border-bottom: 1px solid var(--line); }
+    .features svg { width: 21px; height: 21px; color: var(--accent); }
+    .workflow { background: var(--rail); }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); padding-left: 20px; margin: 28px 0 0; gap: 24px 40px; }
+    .steps li { border-top: 1px solid var(--line); padding: 14px 0 0 3px; }
+    .steps li::marker { color: var(--accent); font-weight: 700; }
     .steps h3 { margin-bottom: 6px; }
-    .architecture { display: grid; grid-template-columns: .9fr 1.1fr; align-items: start; gap: 9%; }
-    .architecture .copy p { margin-top: 14px; }
-    .architecture dl { margin: 0; border-top: 1px solid var(--line); }
-    .architecture dl div { display: grid; gap: 5px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-    .architecture dt { font-weight: 700; }
-    .architecture dd { margin: 0; color: var(--muted); }
-    .closeout { background: linear-gradient(115deg, #382a17, var(--surface) 78%); }
-    .closeout .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 24px; }
-    .closeout p { margin-top: 10px; }
+    .architecture { display: grid; grid-template-columns: 1fr .9fr; align-items: center; gap: 9%; }
+    .architecture p { margin-top: 12px; }
+    .architecture .cta { margin-top: 23px; }
+    .endpoint { min-width: 0; margin: 0; padding: 0 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+    .endpoint div { padding: 16px 0; }
+    .endpoint div + div { border-top: 1px solid var(--line); }
+    .endpoint dt { font-weight: 700; }
+    .endpoint dd { margin: 4px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+    .endpoint code { color: var(--accent); font-size: var(--small); }
+    .closeout { background: radial-gradient(ellipse at 0 100%, var(--glow), transparent 68%), var(--rail); }
+    .closeout .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 22px; }
+    .closeout p { margin-top: 8px; }
     footer { border-top: 1px solid var(--line); }
-    .footer { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding-block: 28px; color: var(--muted); font-size: var(--small); }
-    .footer .brand { margin-right: auto; color: var(--ink); }
-    @media (max-width: 720px) {
-      .wrap { width: calc(100% - 40px); }
-      .nav { min-height: 64px; }
-      .menu { display: block; }
-      .nav-links { display: none; position: absolute; top: 64px; inset-inline: 20px; flex-direction: column; align-items: stretch; gap: 0; padding: 6px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
-      .nav-links.is-open { display: flex; }
-      .nav-links a { padding: 11px 0; border: 0; }
-      .nav-links a + a { border-top: 1px solid var(--line); }
-      .hero { padding-block: 106px 30px; }
-      .hero h1 { font-size: clamp(2.3rem, 11.2vw, 3.8rem); }
-      .hero h1 span { display: block; }
-      .hero p { margin-top: 20px; }
-      .signal { margin-top: 25px; }
-      .section { padding-block: 48px; }
-      .intro, .architecture { grid-template-columns: 1fr; gap: 16px; }
-      .intro { margin-bottom: 22px; }
-      .intro h2 { max-width: none; }
-      .features li { grid-template-columns: 24px minmax(0, 1fr); gap: 6px 12px; padding-block: 16px; }
+    .footer { padding-block: 22px; display: flex; align-items: center; flex-wrap: wrap; gap: 18px 26px; }
+    .footer .brand { margin-right: auto; }
+    @media (max-width: 680px) {
+      .wrap { width: calc(100% - 36px); }
+      .nav { min-height: 64px; flex-wrap: wrap; position: relative; }
+      .nav-links { width: 100%; flex-wrap: wrap; padding-bottom: 10px; }
+      .nav-links.enhanced { position: absolute; z-index: 2; top: 60px; width: 100%; display: grid; gap: 0; padding: 6px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+      .nav-links.enhanced a { padding-block: 11px; }
+      .nav-links.enhanced a + a { border-top: 1px solid var(--line); }
+      .hero { padding-top: 48px; }
+      .signal-diagram { gap: 6px; padding: 24px 8px; }
+      .signal-node { padding: 10px 3px; gap: 5px; }
+      .signal-node.focus { padding: 15px 3px; }
+      .signal-node strong { font-size: var(--small); }
+      .signal-node span { display: none; }
+      .intro, .architecture, .steps { grid-template-columns: 1fr; gap: 18px; }
+      .intro { margin-bottom: 24px; }
+      .features li { grid-template-columns: 22px minmax(0, 1fr); gap: 6px 10px; padding-block: 16px; }
       .features p { grid-column: 2; }
-      .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 15px; margin-top: 22px; }
-      .steps li { padding: 10px 0 0; }
-      .footer { gap: 12px 20px; }
+      .footer-links { flex-wrap: wrap; }
     }
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition-duration: .01ms !important; }
+      .cta { transition: none; }
       .cta:hover { transform: none; }
     }
   </style>
 </head>
 <body>
   <a class="skip" href="#top">Skip to content</a>
-  <header class="masthead">
-    <div class="wrap nav">
+  <div class="opening">
+    <header class="wrap nav">
       <a class="brand" href="/" aria-label="Ternline home">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15h5l4-8 3.5 10 2.5-5h4"/><path d="M3 20h18" opacity=".4"/></svg>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15h5l4-8 3.5 10 2.5-5h4"/><path d="M3 20h18" opacity=".4"/></svg>
+        </span>
         Ternline
       </a>
-      <button class="menu" id="menuToggle" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
+      <button class="menu" id="menuToggle" type="button" aria-expanded="false" aria-controls="navLinks" hidden>Menu</button>
       <nav class="nav-links" id="navLinks" aria-label="Main navigation">
         <a href="#capabilities">Capabilities</a>
-        <a href="#workflow">How it works</a>
-        <a href="#architecture">Architecture</a>
-        <a href="/docs">Docs &amp; SDK</a>
-        <a href="/console" class="nav-console">Open console <span aria-hidden="true">↗</span></a>
+        <a href="#workflow">Workflow</a>
+        <a href="/documentation">Documentation</a>
+        <a class="nav-console" href="/console">Sign in <span aria-hidden="true">↗</span></a>
       </nav>
-    </div>
-  </header>
-  <main id="top" tabindex="-1">
-    <section class="hero">
-      <div class="wrap">
-        <h1><span>Follow the signal.</span> <span class="accent">Find the threat.</span></h1>
-        <p>Connect suspicious activity across services, investigate with evidence, and turn validated findings into reusable detections.</p>
-        <a class="cta" href="/console">Open security console <span aria-hidden="true">↗</span></a>
+    </header>
+    <main id="top" tabindex="-1">
+      <section class="hero wrap">
+        <h1>Trace security findings <span>to their source.</span></h1>
+        <p>Connect events across services, investigate findings with evidence, and validate detection rules before they go live.</p>
+        <a class="cta" href="/console">Open console <span aria-hidden="true">↗</span></a>
         <figure class="signal">
-          <svg viewBox="0 0 860 150" aria-hidden="true">
-            <defs>
-              <pattern id="signalGrid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0v24" fill="none" stroke="#796748" opacity=".34"/></pattern>
-              <linearGradient id="traceFade"><stop stop-color="#f1c36a" stop-opacity=".1"/><stop offset=".5" stop-color="#f1c36a"/><stop offset="1" stop-color="#f1c36a" stop-opacity=".26"/></linearGradient>
-            </defs>
-            <rect x="0" y="1" width="860" height="147" rx="12" fill="url(#signalGrid)"/>
-            <path class="wire" d="M28 37h164l89 37h139m-392 38h164l89-38m149 0h115l83-37h193m-276 37 83 38h193"/>
-            <path d="M28 74h269l34-12 30 12h28l15-23 25 54 21-47 16 16h356" fill="none" stroke="url(#traceFade)" stroke-width="2"/>
-            <circle class="node" cx="192" cy="37" r="5"/><circle class="node" cx="192" cy="112" r="5"/>
-            <circle class="node" cx="628" cy="37" r="5"/><circle class="node" cx="628" cy="112" r="5"/>
-            <circle class="trace" cx="430" cy="74" r="45" opacity=".26"/><circle class="trace" cx="430" cy="74" r="58" opacity=".12"/>
-          </svg>
-          <figcaption>Illustration: service signals converge into a single evidence trail.</figcaption>
+          <div class="signal-diagram">
+            <svg class="signal-lines" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 7h13l15 13h44L87 7h13M0 33h13l15-13m44 0 15 13h13" opacity=".38"/>
+              <path d="M0 20h100" opacity=".68"/>
+            </svg>
+            <div class="signal-node">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>
+              <strong>Service events</strong><span>Application telemetry</span>
+            </div>
+            <div class="signal-node focus">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m14.5 14.5 5 5"/></svg>
+              <strong>Investigation</strong><span>Findings and source evidence</span>
+            </div>
+            <div class="signal-node">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6z"/><path d="m8.5 11.5 2.5 2.5 4.5-4.5"/></svg>
+              <strong>Reviewed action</strong><span>Rules and response</span>
+            </div>
+          </div>
+          <figcaption>How Ternline connects telemetry, investigation, and review.</figcaption>
         </figure>
-      </div>
-    </section>
-    <section class="section" id="capabilities" tabindex="-1">
-      <div class="wrap">
-        <div class="intro"><h2>See what a single alert misses.</h2><p>Bring related events together so investigators can see what happened, where it started, and which evidence supports the finding.</p></div>
-        <ul class="features">
-          <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="m7 11 10-5M7 13l10 5"/></svg><h3>Correlate across services</h3><p>Group related telemetry into a timeline you can follow across service boundaries.</p></li>
-          <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5M8 11h5"/></svg><h3>Trace findings to evidence</h3><p>Review investigation reports alongside the events they cite.</p></li>
-          <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg><h3>Test detections before activation</h3><p>Replay declarative rules against evaluation fixtures, then review approved rules before activating them.</p></li>
-        </ul>
-      </div>
-    </section>
-    <section class="section workflow" id="workflow" tabindex="-1">
-      <div class="wrap">
-        <h2>From event to decision.</h2>
-        <ol class="steps">
-          <li><h3>Observe</h3><p>Collect and normalize application telemetry.</p></li>
-          <li><h3>Investigate</h3><p>Review related events and evidence-backed findings.</p></li>
-          <li><h3>Validate</h3><p>Replay proposed rules before activation.</p></li>
-          <li><h3>Verify</h3><p>Check the outcome of approved containment actions.</p></li>
-        </ol>
-      </div>
-    </section>
-    <section class="section" id="architecture" tabindex="-1">
-      <div class="wrap architecture">
-        <div class="copy"><h2>Connect the services you already run.</h2><p>Register an application, issue a scoped ingest key, and send events to the Ternline API.</p></div>
-        <dl>
-          <div><dt>Telemetry intake</dt><dd>A common event schema carries application, service, and trace context.</dd></div>
-          <div><dt>Detection and investigation</dt><dd>Fast Track evaluates events. Deep Track builds reports from available evidence.</dd></div>
-          <div><dt>Workspace controls</dt><dd>Manage scoped keys and review authorized actions in the defense audit log.</dd></div>
-        </dl>
-      </div>
-    </section>
-    <section class="section closeout">
-      <div class="wrap">
-        <div><h2>Start with one application.</h2><p>Register it in the console, then follow its first events.</p></div>
-        <a class="cta" href="/console">Open security console <span aria-hidden="true">↗</span></a>
-      </div>
-    </section>
-  </main>
+      </section>
+      <section class="section" id="capabilities" tabindex="-1">
+        <div class="wrap">
+          <div class="intro"><h2>See what a single alert misses.</h2><p>Review what happened across services, what evidence supports a finding, and which questions remain open.</p></div>
+          <ul class="features">
+            <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="m7 11 10-5M7 13l10 5"/></svg><h3>Follow a trace across services</h3><p>Search stored telemetry by service or trace ID and inspect services observed together.</p></li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5M8 11h5"/></svg><h3>Investigate the finding</h3><p>Open the source event and review the evidence and hypotheses in the saved investigation report.</p></li>
+            <li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg><h3>Test rules before activation</h3><p>Replay proposed rules against evaluation fixtures and review the results before approving a change.</p></li>
+          </ul>
+        </div>
+      </section>
+      <section class="section workflow" id="workflow" tabindex="-1">
+        <div class="wrap">
+          <h2>From event to decision.</h2>
+          <ol class="steps">
+            <li><h3>Collect telemetry</h3><p>Send application events with a scoped ingestion key. Fast Track evaluates incoming events against active detections.</p></li>
+            <li><h3>Review the evidence</h3><p>Inspect findings in the console and start a Deep Investigation when the available evidence warrants a closer look.</p></li>
+            <li><h3>Review the response</h3><p>Check what policy allows, what operators approved, and what the recorded outcome shows.</p></li>
+          </ol>
+        </div>
+      </section>
+      <section class="section" id="architecture" tabindex="-1">
+        <div class="wrap architecture">
+          <div>
+            <h2>Connect the services you already run.</h2>
+            <p>Register an application in the console, issue a scoped key, and send events with the SDK or HTTP API.</p>
+            <a class="cta" href="/documentation#sdk-python">Read the SDK guide <span aria-hidden="true">↗</span></a>
+          </div>
+          <dl class="endpoint">
+            <div><dt>Single event</dt><dd><code>POST /v1/events</code></dd></div>
+            <div><dt>Batch ingestion</dt><dd><code>POST /v1/events/batch</code></dd></div>
+            <div><dt>Authentication</dt><dd>Use an application ingestion key, not an operator password or session token.</dd></div>
+          </dl>
+        </div>
+      </section>
+      <section class="section closeout">
+        <div class="wrap">
+          <div><h2>Start with one application.</h2><p>Create a workspace to register your first service.</p></div>
+          <a class="cta" href="/console?account=create">Create a workspace <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
+    </main>
+  </div>
   <footer>
     <div class="wrap footer">
       <a class="brand" href="/">Ternline</a>
-      <a href="/docs">Documentation</a>
-      <a href="/console">Console</a>
-      <span>© <span id="year">2026</span> Ternline</span>
+      <nav class="footer-links" aria-label="Resources">
+        <a href="/documentation">Documentation</a>
+        <a href="/console">Console</a>
+        <a href="/health">API health</a>
+      </nav>
     </div>
   </footer>
   <script>
     const toggle = document.getElementById('menuToggle');
     const links = document.getElementById('navLinks');
+    const mobile = matchMedia('(max-width: 680px)');
     function setMenu(open) {
-      links.classList.toggle('is-open', open);
-      toggle.setAttribute('aria-expanded', String(open));
+      toggle.hidden = !mobile.matches;
+      toggle.setAttribute('aria-expanded', String(mobile.matches && open));
       toggle.textContent = open ? 'Close' : 'Menu';
+      links.hidden = mobile.matches && !open;
+      links.classList.toggle('enhanced', mobile.matches);
     }
-    toggle.addEventListener('click', () => setMenu(toggle.getAttribute('aria-expanded') !== 'true'));
-    links.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setMenu(false)));
-    document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') { setMenu(false); toggle.focus(); }
+    setMenu(false);
+    mobile.addEventListener('change', () => setMenu(false));
+    toggle.addEventListener('click', () => setMenu(links.hidden));
+    links.addEventListener('click', event => {
+      if (event.target.closest('a')) setMenu(false);
     });
-    document.getElementById('year').textContent = new Date().getFullYear();
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+        setMenu(false);
+        toggle.focus();
+      }
+    });
   </script>
 </body>
 </html>

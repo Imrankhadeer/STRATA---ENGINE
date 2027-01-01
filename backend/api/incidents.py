@@ -66,7 +66,7 @@ async def list_incidents(
         query = query.filter(IncidentModel.severity == severity.value)
 
     incidents = (
-        query.order_by(IncidentModel.updated_at.desc())
+        query.order_by(IncidentModel.updated_at.desc(), IncidentModel.incident_id.desc())
         .offset(offset)
         .limit(limit)
         .all()

@@ -50,6 +50,17 @@ class UserResponse(BaseModel):
     created_at: datetime.datetime
 
 
+class OperatorProfile(BaseModel):
+    authenticated: bool
+    principal: str
+    tenant_id: str
+    app_id: str
+    auth_type: str
+    is_human: bool
+    permissions: list[str]
+    user: UserResponse | None
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

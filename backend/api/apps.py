@@ -1,7 +1,8 @@
 import datetime
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -9,7 +10,6 @@ from backend.core.auth import (
     AuthContext,
     Permission,
     generate_api_key,
-    get_current_auth,
     require_permission,
 )
 from backend.db.session import get_db
@@ -60,8 +60,10 @@ def _backfill_legacy_applications(tenant_id: str, db: Session):
 
 @router.get("", response_model=list[AppResponse])
 def list_applications(
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
     db: Session = Depends(get_db),
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """Lists all registered applications in current workspace with live telemetry stats."""
     _backfill_legacy_applications(auth.tenant_id, db)
@@ -69,7 +71,8 @@ def list_applications(
     apps = (
         db.query(ApplicationModel)
         .filter(ApplicationModel.tenant_id == auth.tenant_id, ApplicationModel.is_active == True)
-        .order_by(ApplicationModel.created_at.desc())
+        .order_by(ApplicationModel.created_at.desc(), ApplicationModel.id.desc())
+        .offset(offset).limit(limit)
         .all()
     )
 
@@ -213,7 +216,7 @@ def register_application(
 @router.get("/{app_id}", response_model=AppResponse)
 def get_application(
     app_id: str,
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
     db: Session = Depends(get_db),
 ):
     """Retrieves application metadata and telemetry statistics."""

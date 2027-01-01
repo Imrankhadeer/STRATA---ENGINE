@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from backend.core.auth import AuthContext, get_current_auth
+from backend.core.auth import AuthContext, Permission, get_current_auth, require_permission
 from backend.db.session import get_db
 from backend.models import DeclarativeRuleModel, EventModel
 from backend.ops.bus import ops_bus
@@ -74,6 +74,13 @@ class HistoricalSearchResponse(BaseModel):
     query_window: dict[str, str]
 
 
+def _search_text(term: str):
+    return or_(*(column.icontains(term, autoescape=True) for column in (
+        EventModel.event_type, EventModel.service_id, EventModel.trace_id,
+        EventModel.source_resource, EventModel.target_resource,
+    )))
+
+
 @router.get("", response_model=list[EventSchema])
 async def list_events(
     app_id: str | None = Query(None, description="Filter by application ID"),
@@ -84,7 +91,10 @@ async def list_events(
     limit: int = Query(50, ge=1, le=200, description="Page size limit"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
+    from_param: str | None = Query(None, alias="from", max_length=64),
+    to_param: str | None = Query(None, alias="to", max_length=64),
+    q: str | None = Query(None, max_length=200, description="Literal text in event type, service, trace or resources"),
 ):
     """
     Lists ingested telemetry events for the authenticated tenant.
@@ -103,7 +113,18 @@ async def list_events(
     if trace_id:
         query = query.filter(EventModel.trace_id == trace_id.strip())
 
-    events = query.order_by(EventModel.timestamp.desc()).offset(offset).limit(limit).all()
+    start = _parse_iso_datetime(from_param, "from")
+    end = _parse_iso_datetime(to_param, "to")
+    if start is not None and end is not None and (end <= start or end - start > datetime.timedelta(days=90)):
+        raise HTTPException(400, "Expected a positive time window of at most 90 days.")
+    if start is not None:
+        query = query.filter(EventModel.timestamp >= start)
+    if end is not None:
+        query = query.filter(EventModel.timestamp < end)
+    if q and q.strip():
+        query = query.filter(_search_text(q.strip()))
+
+    events = query.order_by(EventModel.timestamp.desc(), EventModel.event_id.desc()).offset(offset).limit(limit).all()
 
     return [
         EventSchema(
@@ -161,7 +182,8 @@ async def search_events_historical(
     limit: int = Query(50, ge=1, le=200, description="Max events to return"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
+    q: str | None = Query(None, max_length=200, description="Literal text in event type, service, trace or resources"),
 ):
     """
     Bounded historical search over tenant telemetry.
@@ -193,20 +215,17 @@ async def search_events_historical(
             detail="Requested time range exceeds maximum allowed query window of 90 days.",
         )
 
-    # Base query scoped to authenticated tenant and time window
-    base_query = db.query(EventModel).filter(
-        EventModel.tenant_id == auth.tenant_id,
-        EventModel.timestamp >= from_time,
-        EventModel.timestamp <= to_time,
-    )
+    predicates = [EventModel.tenant_id == auth.tenant_id]
+    if q and q.strip():
+        predicates.append(_search_text(q.strip()))
 
     if service_id:
-        base_query = base_query.filter(EventModel.service_id == service_id.strip())
+        predicates.append(EventModel.service_id == service_id.strip())
 
     if category:
         # Match across event_type, service_id, or source/target resource safely
         cat = category.strip().lower()
-        base_query = base_query.filter(
+        predicates.append(
             or_(
                 EventModel.event_type.ilike(f"%{cat}%"),
                 EventModel.service_id.ilike(f"%{cat}%"),
@@ -224,7 +243,11 @@ async def search_events_historical(
                 detail=f"Unknown severity '{min_severity}'.",
             )
         allowed_sevs = [s for s, rank in SEVERITY_RANKS.items() if rank >= target_rank]
-        base_query = base_query.filter(EventModel.severity.in_(allowed_sevs))
+        predicates.append(EventModel.severity.in_(allowed_sevs))
+
+    base_query = db.query(EventModel).filter(
+        *predicates, EventModel.timestamp >= from_time, EventModel.timestamp < to_time,
+    )
 
     # Aggregates for summary
     total_events = base_query.count()
@@ -246,7 +269,7 @@ async def search_events_historical(
     by_service = {svc: count for svc, count in svc_counts}
 
     # Retrieve paged event items
-    items = base_query.order_by(EventModel.timestamp.desc()).offset(offset).limit(limit).all()
+    items = base_query.order_by(EventModel.timestamp.desc(), EventModel.event_id.desc()).offset(offset).limit(limit).all()
 
     # Period comparison if requested
     comparison_data = None
@@ -257,7 +280,7 @@ async def search_events_historical(
         prev_total = (
             db.query(func.count(EventModel.event_id))
             .filter(
-                EventModel.tenant_id == auth.tenant_id,
+                *predicates,
                 EventModel.timestamp >= prev_from,
                 EventModel.timestamp < prev_to,
             )
@@ -351,7 +374,7 @@ async def get_event_trends_report(
     window_hours: int = Query(24, ge=1, le=168, description="Time window in hours"),
     interval_minutes: int = Query(60, ge=15, le=360, description="Bucket interval in minutes"),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
 ):
     """
     Groups tenant telemetry into intervals and flags large count spikes.
@@ -448,7 +471,7 @@ class EventFastTrackRecheckResponse(BaseModel):
 async def get_event(
     event_id: str,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
 ):
     """
     Retrieves full details for a single ingested event by ID.

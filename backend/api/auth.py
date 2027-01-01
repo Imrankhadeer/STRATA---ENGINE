@@ -29,6 +29,7 @@ from backend.ops.bus import ops_bus
 from backend.schemas.auth import (
     ChangePasswordRequest,
     MessageResponse,
+    OperatorProfile,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
     ResendVerificationRequest,
@@ -302,13 +303,26 @@ def login(
             detail="Email address has not been verified. Please check your inbox or request a new verification email.",
         )
 
-    scopes = get_role_permissions(user.role or "owner")
+    membership = (
+        db.query(WorkspaceMemberModel)
+        .join(Tenant, Tenant.id == WorkspaceMemberModel.tenant_id)
+        .filter(WorkspaceMemberModel.user_id == user.id, Tenant.is_active.is_(True))
+        .order_by((WorkspaceMemberModel.tenant_id == user.tenant_id).desc(), WorkspaceMemberModel.tenant_id)
+        .first()
+    )
+    if membership is None:
+        raise HTTPException(status_code=403, detail="No active workspace membership.")
+    if user.tenant_id != membership.tenant_id or user.role != membership.role:
+        user.tenant_id = membership.tenant_id
+        user.role = membership.role
+        db.commit()
+    scopes = get_role_permissions(membership.role)
     access_token = create_operator_token(
         principal=user.email,
         tenant_id=user.tenant_id,
         scopes=scopes,
         is_human=True,
-        role=user.role or "owner",
+        role=membership.role,
         auth_version=user.auth_version,
     )
 
@@ -329,6 +343,7 @@ def login(
 
 @router.get(
     "/me",
+    response_model=OperatorProfile,
     summary="Get current authenticated operator profile and permissions",
 )
 def get_current_user_profile(

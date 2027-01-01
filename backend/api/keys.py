@@ -10,8 +10,9 @@ Endpoints:
 
 import datetime
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,6 @@ from backend.core.auth import (
     AuthContext,
     Permission,
     generate_api_key,
-    get_current_auth,
     require_permission,
 )
 from backend.db.session import get_db
@@ -168,8 +168,10 @@ def create_api_key(
 
 @router.get("", response_model=list[ApiKeyInfoResponse])
 def list_api_keys(
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.KEYS_READ)),
     db: Session = Depends(get_db),
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """
     Lists all API keys for the authenticated tenant.
@@ -179,7 +181,8 @@ def list_api_keys(
     keys = (
         db.query(ApiKey)
         .filter(ApiKey.tenant_id == auth.tenant_id)
-        .order_by(ApiKey.created_at.desc())
+        .order_by(ApiKey.created_at.desc(), ApiKey.id.desc())
+        .offset(offset).limit(limit)
         .all()
     )
 

@@ -202,7 +202,7 @@ async def get_stream_auth(
 @router.get("/overview", response_model=OverviewResponse)
 async def get_operations_overview(
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.FINDINGS_READ)),
 ):
     """
     Returns live security posture, pipeline health, and aggregate operations data

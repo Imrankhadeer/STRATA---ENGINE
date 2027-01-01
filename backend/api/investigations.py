@@ -15,7 +15,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
-from backend.core.auth import AuthContext, get_current_auth
+from backend.core.auth import AuthContext, Permission, require_permission
 from backend.db.session import get_db
 from backend.investigation.collector import EvidenceCollector
 from backend.investigation.factory import get_investigator
@@ -49,7 +49,7 @@ class DeepSearchRequest(BaseModel):
 async def query_deep_investigator(
     payload: DeepSearchRequest,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Direct Deep Track AI Query & Investigation entrypoint.
@@ -229,7 +229,7 @@ async def query_deep_investigator(
 async def stream_query_investigator(
     payload: DeepSearchRequest,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Streaming Deep Track AI Query & Investigation entrypoint.
@@ -414,7 +414,7 @@ async def investigate_finding(
         False, description="Explicitly request a fresh investigation, bypassing cached reports"
     ),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Selectively activates the Deep-Investigation Path for a security finding.
@@ -588,7 +588,7 @@ async def stream_investigate_finding(
         False, description="Explicitly request a fresh investigation, bypassing cached reports"
     ),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Streaming Deep Track investigation for a specific finding.
@@ -798,7 +798,7 @@ async def list_investigations(
     limit: int = Query(50, ge=1, le=200, description="Max reports to return"),
     offset: int = Query(0, ge=0, description="Pagination offset"),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_READ)),
 ):
     """
     Lists investigation reports for the authenticated tenant.
@@ -807,7 +807,7 @@ async def list_investigations(
     reports = (
         db.query(InvestigationReport)
         .filter(InvestigationReport.tenant_id == auth.tenant_id)
-        .order_by(InvestigationReport.created_at.desc())
+        .order_by(InvestigationReport.created_at.desc(), InvestigationReport.investigation_id.desc())
         .offset(offset)
         .limit(limit)
         .all()
@@ -819,7 +819,7 @@ async def list_investigations(
 async def list_investigations_for_finding(
     finding_id: str,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_READ)),
 ):
     """
     Lists all investigation reports created for a given security finding.
@@ -853,7 +853,7 @@ async def list_investigations_for_finding(
 async def get_investigation_report(
     investigation_id: str,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_READ)),
 ):
     """
     Retrieves an existing investigation report by its ID.
@@ -887,7 +887,7 @@ async def follow_up_investigation(
     investigation_id: str,
     payload: FollowUpRequest,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Submits a targeted analyst follow-up question or directive to an existing investigation.
@@ -941,7 +941,7 @@ async def update_investigation_disposition(
     investigation_id: str,
     payload: InvestigationDispositionRequest,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Updates the analyst triage disposition/verdict of an investigation report.
@@ -1007,7 +1007,7 @@ async def rate_investigation_quality(
     investigation_id: str,
     payload: InvestigationRatingRequest,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_current_auth),
+    auth: AuthContext = Depends(require_permission(Permission.INVESTIGATIONS_WRITE)),
 ):
     """
     Records human-in-the-loop analyst feedback on investigation quality and citations.

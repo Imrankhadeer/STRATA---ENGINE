@@ -31,6 +31,7 @@ from backend.api.keys import router as keys_router
 from backend.api.ops import router as ops_router
 from backend.api.rules import router as rules_router
 from backend.api.threat_intel import router as threat_intel_router
+from backend.api.topology import router as topology_router
 from backend.api.workspaces import router as workspaces_router
 from backend.config import settings
 from backend.core.auth import AuthContext, Permission, require_permission
@@ -117,6 +118,7 @@ app.include_router(events_router)
 app.include_router(defense_router)
 app.include_router(incidents_router)
 app.include_router(threat_intel_router)
+app.include_router(topology_router)
 app.include_router(auth_router)
 app.include_router(workspaces_router)
 app.include_router(apps_router)
@@ -270,6 +272,13 @@ async def control_room():
     if os.path.exists(cr_path):
         return FileResponse(cr_path)
     return JSONResponse({"error": "Control Room interface not found"}, status_code=404)
+
+
+@app.get("/console-legacy.html", include_in_schema=False)
+async def legacy_control_room():
+    """Preserve older operator workflows during migration."""
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return FileResponse(os.path.join(base_dir, "console-legacy.html"))
 
 
 @app.get("/docs", include_in_schema=False)

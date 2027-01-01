@@ -86,7 +86,7 @@ async def list_defense_actions(
         query = query.filter(DefenseActionModel.action_type == action_type.value)
 
     actions = (
-        query.order_by(DefenseActionModel.created_at.desc())
+        query.order_by(DefenseActionModel.created_at.desc(), DefenseActionModel.action_id.desc())
         .offset(offset)
         .limit(limit)
         .all()
@@ -472,7 +472,7 @@ async def list_defense_audit_logs(
         query = query.filter(DefenseAuditLogModel.action_id == action_id)
 
     rows = (
-        query.order_by(DefenseAuditLogModel.timestamp.desc())
+        query.order_by(DefenseAuditLogModel.timestamp.desc(), DefenseAuditLogModel.log_id.desc())
         .offset(offset)
         .limit(limit)
         .all()

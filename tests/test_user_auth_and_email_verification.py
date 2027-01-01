@@ -16,7 +16,7 @@ from backend.core.security import (
 )
 from backend.db.session import engine
 from backend.main import app
-from backend.models import ApiKey, Tenant, TenantDefensePolicyModel, UserModel
+from backend.models import ApiKey, Tenant, TenantDefensePolicyModel, UserModel, WorkspaceMemberModel
 
 client = TestClient(app)
 
@@ -51,6 +51,10 @@ def test_password_change_version_invalidates_existing_human_session(db_session):
         auth_version=1,
     )
     db_session.add(user)
+    db_session.flush()
+    db_session.add(WorkspaceMemberModel(
+        id=f"member-{user.id}", tenant_id=user.tenant_id, user_id=user.id, role="viewer",
+    ))
     db_session.commit()
 
     revoked_payload = {
